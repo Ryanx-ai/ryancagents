@@ -144,6 +144,46 @@ test('historical reconciliation refuses multiple completion identities for one i
  assert.equal(relay.finishHistory('designer'),0);assert.equal(relay.entries['request-0'].completionAt,undefined);
 });
 
+test('upgrade restores a legacy delivered request’s exact open-turn binding without replay',()=>{
+ const relay=fixture(['Already delivered']);Object.assign(relay.entries['request-0'],{status:'delivered',matchedAt:at(20),deliveredAt:at(20)});
+ const records=[lifecycle('task_started',10,'existing-turn'),user(20,'original-user','Already delivered')];
+ for(const record of records)relay.historyRecord('designer',record);
+ assert.equal(relay.finishHistory('designer'),1);const entry=relay.entries['request-0'];
+ assert.equal(entry.status,'delivered');assert.equal(entry.matchedTurnId,'existing-turn');assert.equal(entry.matchedUserKey,'item:original-user');assert.equal(entry.completionAt,undefined);assert.equal(relay.observations.size,0);
+ // The live tail may start after the original context/user record. The final
+ // task_complete still carries the proven turn ID and can finish this request.
+ observe(relay,lifecycle('task_complete',40,'unrelated-turn','Wrong result'));assert.equal(entry.status,'delivered');
+ observe(relay,lifecycle('task_complete',50,'existing-turn','Correct full result'));assert.equal(entry.status,'replied');assert.equal(entry.reply,'Correct full result');assert.equal(entry.completionAt,at(50));
+});
+
+test('upgrade finalizes old delivered or uncertain receipts only from an exact ended turn',()=>{
+ for(const status of ['delivered','uncertain']){
+  const relay=fixture(['Old request']);Object.assign(relay.entries['request-0'],{status,matchedAt:at(20)});
+  for(const record of [lifecycle('task_started',10,'old-turn'),user(20,'old-user','Old request'),lifecycle('task_complete',40,'old-turn','Full recovered answer '.repeat(1000))])relay.historyRecord('designer',record);
+  assert.equal(relay.finishHistory('designer'),1);const entry=relay.entries['request-0'];
+  assert.equal(entry.status,'replied');assert.equal(entry.reply,'Full recovered answer '.repeat(1000));assert.equal(entry.completionAt,at(40));assert.equal(entry.repliedAt,at(40));assert.equal(entry.deliveredAt,at(20));assert.equal(entry.dirty,true);
+ }
+});
+
+test('legacy inflight reconciliation preserves ambiguous claims and non-exact timestamps unchanged',()=>{
+ for(const mode of ['duplicate','nearby','conflicting-turn']){
+  const relay=fixture(mode==='duplicate'?['Old request','Old request']:['Old request']);
+  for(const entry of Object.values(relay.entries))Object.assign(entry,{status:'uncertain',matchedAt:at(20),...(mode==='conflicting-turn'?{matchedTurnId:'other-turn'}:{})});
+  const before=JSON.stringify(relay.entries);
+  for(const record of [lifecycle('task_started',10,'old-turn'),user(mode==='nearby'?21:20,'old-user','Old request'),lifecycle('task_complete',40,'old-turn','Result')])relay.historyRecord('designer',record);
+  assert.equal(relay.finishHistory('designer'),0,mode);assert.equal(JSON.stringify(relay.entries),before,mode);
+ }
+});
+
+test('exact legacy open-turn recovery is idempotent and an observed abort does not fabricate completion',()=>{
+ const relay=fixture(['Old request']);Object.assign(relay.entries['request-0'],{status:'uncertain',matchedAt:at(20)});
+ const opening=[lifecycle('task_started',10,'old-turn'),user(20,'old-user','Old request')];
+ for(const record of opening)relay.historyRecord('designer',record);assert.equal(relay.finishHistory('designer'),1);assert.equal(relay.entries['request-0'].status,'delivered');
+ for(const record of opening)relay.historyRecord('designer',record);assert.equal(relay.finishHistory('designer'),0);
+ for(const record of [...opening,lifecycle('turn_aborted',30,'old-turn')])relay.historyRecord('designer',record);assert.equal(relay.finishHistory('designer'),1);
+ assert.equal(relay.entries['request-0'].status,'failed');assert.match(relay.entries['request-0'].reply,/interrupted/);assert.equal(relay.entries['request-0'].completionAt,undefined);
+});
+
 test('a malformed message record cannot stop live matching or historical recovery',()=>{
  const relay=fixture(['Request']);
  for(const content of [{text:'invalid'},[null]]){

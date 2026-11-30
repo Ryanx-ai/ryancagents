@@ -10,6 +10,7 @@ export const commandLifetime=command=>command.source==='vercel-spending'?7*86400
 const run=promisify(execFile);
 export const MAX_RELAY_REPLY_BYTES=1024*1024;
 const recordText=record=>{try{return messageText(record);}catch{return null;}};
+const userRecordKey=record=>typeof record.payload?.id==='string'?`item:${record.payload.id}`:Number.isFinite(record.ordinal)?`ordinal:${record.ordinal}`:`${record.type}:${record.timestamp}`;
 const setReply=(entry,text)=>{
  // Keep the full answer in the private journal. An oversized server receipt is
  // an explicit failure, never a silently shortened successful answer.
@@ -83,30 +84,43 @@ export class PromptRelay {
   // Backfill has its own context so parsing an old file cannot redirect a live
   // prompt. Link only exact journal input timestamps and the enclosing turn.
   if((record.type==='turn_context'||record.type==='event_msg'&&payload.type==='task_started')&&turnId&&at>=history.turnAt){history.turnId=turnId;history.turnAt=at;return;}
-  if(record.type==='event_msg'&&payload.type==='task_complete'&&turnId){
-   for(const link of history.links.values())if(link.turns.has(turnId)&&at>=Date.parse(link.matchedAt))link.completions.set(`${turnId}:${record.timestamp}`,{turnId,at:record.timestamp});
-   if(history.turnId===turnId&&at>=history.turnAt){history.turnId=null;history.turnAt=at;}return;
-  }
-  if(record.type==='event_msg'&&payload.type==='turn_aborted'){
+  if(record.type==='event_msg'&&['task_complete','turn_aborted'].includes(payload.type)&&turnId){
+   for(const link of history.links.values())if(link.turns.has(turnId)&&at>=Date.parse(link.matchedAt))link.completions.set(`${turnId}:${record.timestamp}:${payload.type}`,{turnId,at:record.timestamp,kind:payload.type,result:payload.last_agent_message});
    if(history.turnId===turnId&&at>=history.turnAt){history.turnId=null;history.turnAt=at;}return;
   }
   const text=recordText(record);if(text?.role!=='user'||at<history.turnAt)return;
   const owner=turnId||history.turnId;if(!owner)return;
   // Count every claimant, including already linked receipts, before selecting.
   // The old identical-prompt bug can give several entries the same matchedAt.
-  const matches=Object.values(this.entries).filter(e=>e.agentId===agentId&&e.status==='replied'&&e.matchedAt===record.timestamp&&e.prompt.trim()===text.text.trim());
-  if(matches.length!==1||matches[0].completionAt)return;
+  const matches=Object.values(this.entries).filter(e=>e.agentId===agentId&&e.matchedAt===record.timestamp&&e.prompt.trim()===text.text.trim());
+  if(matches.length!==1||matches[0].completionAt||!['replied','delivered','uncertain'].includes(matches[0].status))return;
   const entry=matches[0];let link=history.links.get(entry.id);
-  if(!link){link={matchedAt:entry.matchedAt,prompt:entry.prompt,turns:new Set(),completions:new Map()};history.links.set(entry.id,link);}
-  link.turns.add(owner);
+  if(!link){link={matchedAt:entry.matchedAt,prompt:entry.prompt,turns:new Set(),recordKeys:new Set(),recordTypes:new Set(),completions:new Map()};history.links.set(entry.id,link);}
+  link.turns.add(owner);link.recordKeys.add(userRecordKey(record));link.recordTypes.add(record.type);
  }
  finishHistory(agentId){
   const history=this.historyObservations.get(agentId);this.historyObservations.delete(agentId);if(!history)return 0;
   let linked=0;
   for(const [id,link] of history.links){
-   const entry=this.entries[id];if(!entry||entry.status!=='replied'||entry.completionAt||entry.matchedAt!==link.matchedAt||entry.prompt!==link.prompt||link.turns.size!==1||link.completions.size!==1)continue;
-   const completion=link.completions.values().next().value;
-   entry.completionAt=completion.at;entry.matchedTurnId=completion.turnId;entry.dirty=true;linked++;
+   const entry=this.entries[id];if(!entry||!['replied','delivered','uncertain'].includes(entry.status)||entry.completionAt||entry.matchedAt!==link.matchedAt||entry.prompt!==link.prompt||link.turns.size!==1||link.completions.size>1)continue;
+   const turnId=link.turns.values().next().value,ending=link.completions.values().next().value;
+   if(entry.matchedTurnId&&entry.matchedTurnId!==turnId||entry.status==='replied'&&ending?.kind!=='task_complete')continue;
+   const before=JSON.stringify(entry);
+   entry.matchedTurnId=turnId;entry.matchedUserKey||=link.recordKeys.values().next().value;
+   entry.matchedRecordKeys=[...new Set([...(entry.matchedRecordKeys||[]),...link.recordKeys])];
+   entry.matchedRecordTypes=[...new Set([...(entry.matchedRecordTypes||[]),...link.recordTypes])];
+   if(entry.status==='replied')entry.completionAt=ending.at;
+   else{
+    entry.deliveredAt||=entry.matchedAt;
+    if(ending?.kind==='task_complete'){
+     setReply(entry,ending.result);entry.completionAt=ending.at;
+     const replyAt=entry.finalObservedAt||entry.repliedAt;
+     entry.repliedAt=Date.parse(replyAt)>=Date.parse(entry.matchedAt)&&Date.parse(replyAt)<=Date.parse(ending.at)?replyAt:ending.at;
+    }else if(ending?.kind==='turn_aborted'){
+     entry.status='failed';entry.reply='The Codex turn was interrupted. Check the original chat before deciding whether to retry.';
+    }else entry.status='delivered';
+   }
+   if(JSON.stringify(entry)!==before){entry.dirty=true;linked++;}
   }
   return linked;
  }
@@ -141,7 +155,7 @@ export class PromptRelay {
   if(text.role==='user'){
    const prompt=text.text.trim();if(!prompt)return;
    if(turnId&&turnId!==observed.turnId)observed={turnId,turnAt:at,userWindow:null};
-   const key=typeof payload.id==='string'?`item:${payload.id}`:Number.isFinite(record.ordinal)?`ordinal:${record.ordinal}`:`${record.type}:${record.timestamp}`;
+   const key=userRecordKey(record);
    const existing=Object.values(this.entries).find(e=>e.agentId===agentId&&e.prompt.trim()===prompt&&(e.matchedUserKey===key||e.matchedRecordKeys?.includes(key)));
    if(existing){observed.userWindow=existing.matchedUserKey;this.observations.set(agentId,observed);return;}
    // Older logs may contain both event_msg and response_item for one input.
