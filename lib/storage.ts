@@ -1,6 +1,6 @@
 import {get,put,BlobPreconditionFailedError} from '@vercel/blob';
 import {NextResponse} from 'next/server';
-import {OFFICE_STATE_PATH,checkedState,requireStrongETag,atomicOfficeUpdate,queueOfficeMessage,saveOfficeReceipt,acknowledgeKnownCompletion,mergeOfficeCompletions,officeHistoryExpiry} from './office-store.mjs';
+import {OFFICE_STATE_PATH,checkedState,requireStrongETag,atomicOfficeUpdate,queueOfficeMessage,saveOfficeReceipt,acknowledgeKnownCompletion,acknowledgeSelectedReviews,mergeOfficeCompletions,officeHistoryExpiry} from './office-store.mjs';
 export async function readJSON(name:string) {const blob=await get(name,{access:'private',useCache:false});if(!blob||blob.statusCode!==200)return null;return new Response(blob.stream).json();}
 export async function writeJSON(name:string,value:unknown,overwrite=true) {return put(name,JSON.stringify(value),{access:'private',addRandomSuffix:false,allowOverwrite:overwrite,contentType:'application/json',cacheControlMaxAge:60});}
 const adapter={
@@ -30,6 +30,7 @@ export async function mutateOfficeState(mutate:(state:any)=>{value?:any;changed?
 export async function enqueueOfficeMessage(message:any,requireManagerParent=false,bridgeReady=true){return mutateOfficeState(state=>queueOfficeMessage(state,message,requireManagerParent,bridgeReady));}
 export async function recordOfficeReceipt(id:string,receipt:any){return mutateOfficeState(state=>saveOfficeReceipt(state,id,receipt));}
 export async function acknowledgeOfficeReview(key:string,snapshot?:any){return mutateOfficeState(state=>acknowledgeKnownCompletion(state,key,snapshot));}
+export async function acknowledgeOfficeReviews(input:any){return mutateOfficeState(state=>acknowledgeSelectedReviews(state,input));}
 export async function archiveOfficeCompletions(records:any[]){return mutateOfficeState(state=>mergeOfficeCompletions(state,records));}
 export function storageErrorResponse(error:unknown,fallback='Office storage unavailable. Retrying shortly.'){
  const e=error as {name?:string;code?:string;message?:string;status?:number;retryAfter?:number};

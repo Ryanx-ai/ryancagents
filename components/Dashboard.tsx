@@ -15,6 +15,7 @@ import StudioLaunchControl from './StudioLaunchControl';
 import ReviewSheet from './ReviewSheet';
 import {completionKey,completionRows} from '../lib/completions.mjs';
 import {unfinishedByAgent,taskActivityRows,type ChatMessage,type ChatOutput,type ChatCompletion} from '../lib/chat-history.mjs';
+import {parseBulkReviewReceipt,bulkReviewFeedback,demoBulkReviewReceipt,type BulkReviewRequest,type BulkReviewState} from '../lib/bulk-review.mjs';
 import {clearSubmittedDraft} from '../lib/chat-drafts.mjs';
 import {pollRetryDelay} from '../lib/polling.mjs';
 import {agents,emptyAgents,type AgentId,type AgentState,type Snapshot} from '../lib/model';
@@ -78,6 +79,8 @@ function OfficeDashboard(){
  const [completed,setCompleted]=useState<Record<string,boolean>>({});
  const [demoCompleted,setDemoCompleted]=useState<Record<string,boolean>>({});
  const [reviewing,setReviewing]=useState<Record<string,boolean>>({});
+ const [bulkReviews,setBulkReviews]=useState<Record<string,BulkReviewState>>({});
+ const bulkLocks=useRef(new Map<string,string[]>());
  const [messages,setMessages]=useState<Message[]>([]);
  const [history,setHistory]=useState<ChatOutput[]>([]);
  const [expired,setExpired]=useState<Record<string,boolean>>({});
@@ -105,7 +108,7 @@ function OfficeDashboard(){
  const [fullscreen,setFullscreen]=useState(false);
  const messageRequest=useRef<{id:string;agentId:AgentId;prompt:string}|null>(null);
  const chatRef=useRef<HTMLElement>(null);
- const lockOffice=useCallback(()=>{authEpoch.current++;tokenRef.current=null;etags.current.clear();refreshFailures.current=0;messageFailures.current=0;setServiceError('');setSending(false);setUnlocking(false);setSessionToken(null);setConnection('locked');setSnapshot(null);setMessages([]);setHistory([]);setExpired({});setHistoryLoaded(false);setHistoryError('');setReviewsLoaded(false);setChatTarget(null);setReviewed({});setCompleted({});setDemoCompleted({});setReviewing({});setDrafts({});setSelected(null);setProfile(null);setWardrobe(null);setCreatingAgent(false);setBoardOpen(false);setPanel(null);setDemo(false);setLightingMode('auto');setAccessKey('');setPersonalKey('');messageRequest.current=null;},[]);
+ const lockOffice=useCallback(()=>{authEpoch.current++;tokenRef.current=null;etags.current.clear();refreshFailures.current=0;messageFailures.current=0;setServiceError('');setSending(false);setUnlocking(false);setSessionToken(null);setConnection('locked');setSnapshot(null);setMessages([]);setHistory([]);setExpired({});setHistoryLoaded(false);setHistoryError('');setReviewsLoaded(false);setChatTarget(null);setReviewed({});setCompleted({});setDemoCompleted({});setReviewing({});setBulkReviews({});bulkLocks.current.clear();setDrafts({});setSelected(null);setProfile(null);setWardrobe(null);setCreatingAgent(false);setBoardOpen(false);setPanel(null);setDemo(false);setLightingMode('auto');setAccessKey('');setPersonalKey('');messageRequest.current=null;},[]);
  useEffect(()=>setHydrated(true),[]);
  useEffect(()=>{
   if(!selected||unlock||profile||wardrobe||creatingAgent||boardOpen)return;
@@ -187,6 +190,7 @@ function OfficeDashboard(){
  const states=useMemo(()=>agents.map(a=>visible?.agents.find(s=>s.id===a.id)||emptyAgents.find(s=>s.id===a.id)!),[visible]);
  const reviews=demo?demoReviewed:reviewed;
  const completions=demo?demoCompleted:completed;
+ const bulkPrefix=demo?`demo-${demoEpoch}`:'live';
  const chosen=agents.find(a=>a.id===selected);
  const profileAgent=agents.find(a=>a.id===profile);
  const wardrobeAgent=agents.find(a=>a.id===wardrobe);
@@ -212,6 +216,40 @@ function OfficeDashboard(){
   catch(e){if(authEpoch.current===epoch)setError(e instanceof Error?e.message:'Review failed.');}
   finally{if(authEpoch.current===epoch)setReviewing(v=>({...v,[id]:false}));}
  },[demo,request,reviewing]);
+ const reviewMany=useCallback(async(selection:BulkReviewRequest)=>{
+  const ids=[...new Set(selection.ids)],scope=`${bulkPrefix}:${selection.action}:${selection.action==='archive'?selection.agentId:'all'}`;
+  if(!ids.length||ids.length>10000||bulkLocks.current.has(scope)||[...bulkLocks.current.values()].some(active=>active.some(id=>ids.includes(id))))return;
+  const captured={...selection,ids} as BulkReviewRequest,epoch=authEpoch.current;
+  if(!demo&&(!tokenRef.current||!historyLoaded||!reviewsLoaded))return;
+  bulkLocks.current.set(scope,ids);setBulkReviews(current=>({...current,[scope]:{busy:true,message:'',error:false}}));
+  setReviewing(current=>({...current,...Object.fromEntries(ids.map(id=>[id,true]))}));
+  try{
+   let receipt;
+   if(demo)receipt=parseBulkReviewReceipt(demoBulkReviewReceipt(captured,{messages:visibleMessages,history:visibleHistory,completions:reviewRows,states,expired:visibleExpired}),captured);
+   else{
+    const response=await request('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(captured)});
+    const body=await response.json();if(authEpoch.current!==epoch||!tokenRef.current)return;
+    if(!response.ok)throw new Error(body?.error||'Could not save these reviews. Your history is unchanged.');
+    receipt=parseBulkReviewReceipt(body,captured);
+   }
+   if(authEpoch.current!==epoch)return;
+   if(demo){setDemoReviewed(current=>mergeReviews(current,receipt.reviewed));setDemoCompleted(current=>({...current,...receipt.completed}));}
+   else{
+    setReviewed(current=>mergeReviews(current,receipt.reviewed));setCompleted(current=>({...current,...receipt.completed}));
+    // Invalidate reads started before the atomic acknowledgement so an old
+    // history response cannot resurrect records removed by retention.
+    messageGeneration.current++;etags.current.delete('/api/messages');etags.current.delete('/api/review?details=1');
+    await retryHistory();
+   }
+   if(authEpoch.current===epoch)setBulkReviews(current=>({...current,[scope]:{busy:false,message:bulkReviewFeedback(receipt),error:false}}));
+  }catch(caught){
+   if(authEpoch.current===epoch)setBulkReviews(current=>({...current,[scope]:{busy:false,message:caught instanceof Error?caught.message:'Could not confirm the reviews. Refresh history before retrying.',error:true}}));
+  }finally{
+   if(authEpoch.current===epoch){bulkLocks.current.delete(scope);setReviewing(current=>({...current,...Object.fromEntries(ids.map(id=>[id,false]))}));}
+  }
+ },[bulkPrefix,demo,historyLoaded,reviewsLoaded,request,retryHistory,visibleMessages,visibleHistory,reviewRows,states,visibleExpired]);
+ const reviewArchive=useCallback((id:AgentId,ids:string[])=>{void reviewMany({action:'archive',agentId:id,ids});},[reviewMany]);
+ const reviewAll=useCallback((ids:string[])=>{void reviewMany({action:'reviews',ids});},[reviewMany]);
  async function send(e:React.FormEvent){e.preventDefault();if(!selected||!drafts[selected]?.trim()||sending||selected==='designer'&&voiceBusy)return;if(demo){setError('Switch to live to send.');return;}if(!sessionToken)return;const epoch=authEpoch.current;setSending(true);setError('');
   const agentId=selected,submittedDraft=drafts[agentId],prompt=submittedDraft.trim();if(!messageRequest.current||messageRequest.current.prompt!==prompt||messageRequest.current.agentId!==selected)messageRequest.current={id:new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+crypto.randomUUID(),agentId:selected,prompt};
   try{const r=await request('/api/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(messageRequest.current)});const message=await r.json();if(authEpoch.current!==epoch)return;if(!r.ok)throw new Error(message.error);messageGeneration.current++;etags.current.delete('/api/messages');setMessages(v=>[...v.filter(m=>m.id!==message.id),message]);setDrafts(v=>clearSubmittedDraft(v,agentId,submittedDraft));messageRequest.current=null;}catch(e){if(authEpoch.current===epoch)setError(e instanceof Error?e.message:'Message not sent.');}finally{if(authEpoch.current===epoch)setSending(false);}
@@ -227,14 +265,14 @@ function OfficeDashboard(){
    <header className="panel-header"><div className="chat-avatar" style={{'--agent-color':chosen.color} as React.CSSProperties}><Ryan size={54} still agentId={chosen.id}/></div><div><div className={profileStyles.nameRow}><h2>{chosen.name}</h2><button type="button" className={profileStyles.infoButton} onClick={()=>setProfile(chosen.id)} aria-label={`View ${chosen.name} profile`} title="Character profile" aria-haspopup="dialog"><Info size={15} aria-hidden="true"/></button></div><span className={`compact-status ${mode}`}>{!online||mode==='offline'?'Offline':(mode==='review'||mode==='idle'&&!!pendingCounts[chosen.id])?'Ready for review':mode==='attention'?'Needs attention':mode==='working'?'Working':'Idle'}</span></div>{chosen.thread&&<a className="hud-button" href={`codex://threads/${chosen.thread}`} aria-label="Open original Codex chat" title="Open in Codex"><ArrowUpRight size={17}/></a>}<button className="hud-button" onClick={()=>setSelected(null)} aria-label="Close chat"><X size={18}/></button></header>
    {chosen.id==='manager'&&<ManagerResources request={studioRequest} disabled={demo||unlock} isAuthorized={studioAuthorized}/>}
    {chosen.id==='proposal'&&<StudioLaunchControl request={studioRequest} disabled={demo||unlock} isAuthorized={studioAuthorized}/>}
-   <ChatHistory key={`${demo?'demo':'live'}-${chosen.id}`} agent={chosen} state={state} states={states} messages={visibleMessages} history={visibleHistory} completions={reviewRows} expired={visibleExpired} pending={reviewing} loading={!demo&&!historyLoaded} error={demo?'':historyError||(!reviewsLoaded?serviceError:'')} reviewReady={demo||reviewsLoaded} online={online} focusId={chatTarget} onDone={review} onRetry={retryHistory}/>
+   <ChatHistory key={`${demo?'demo':'live'}-${chosen.id}`} agent={chosen} state={state} states={states} messages={visibleMessages} history={visibleHistory} completions={reviewRows} expired={visibleExpired} pending={reviewing} loading={!demo&&!historyLoaded} error={demo?'':historyError||(!reviewsLoaded?serviceError:'')} reviewReady={demo||reviewsLoaded} online={online} focusId={chatTarget} bulkState={bulkReviews[`${bulkPrefix}:archive:${chosen.id}`]} onDone={review} onArchiveDone={reviewArchive} onRetry={retryHistory}/>
    {error&&<p className="inline-error" role="alert">{error}</p>}
    <form className="prompt-composer" method="post" onSubmit={send}><textarea aria-label={`Message ${chosen.name}`} placeholder={chosen.id==='manager'?'Summarize, plan, or delegate…':`Message ${chosen.name}…`} value={drafts[chosen.id]||''} maxLength={4000} onChange={e=>setDrafts(v=>({...v,[chosen.id]:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();e.currentTarget.form?.requestSubmit();}}}/>{chosen.id==='designer'&&!unlock&&!profile&&!wardrobe&&!creatingAgent&&!boardOpen&&<DesignerVoiceInput disabled={sending} onBusyChange={setVoiceBusy} remainingChars={Math.max(0,4000-(drafts.designer?.length||0)-(drafts.designer?1:0))} onInsert={text=>setDrafts(current=>{const existing=current.designer||'';const next=(existing?existing+'\n':'')+text;return next.length<=4000?{...current,designer:next}:current;})}/>}<div className="composer-bottom">{chosen.thread?<a href={`codex://threads/${chosen.thread}`}><span className="codex-symbol">✳</span>Codex<ArrowUpRight size={11}/></a>:<span><span className="codex-symbol">✳</span>Manager · Codex</span>}<button className="send-button" type="submit" disabled={!hydrated||sending||chosen.id==='designer'&&voiceBusy||!drafts[chosen.id]?.trim()} aria-label="Send to Codex">{sending?<RefreshCw className="spin" size={16}/>:<Send size={17}/>}</button></div></form>
   </section>}
   {panel&&<section className={`floating-panel utility-panel ${panel==='workflow'?`wide-panel ${profileStyles.workflowWindow}`:panel==='stats'?'review-panel':''}`} role="dialog" aria-label={panel}><header className="panel-header"><h2>{panel==='activity'?'Activity':panel==='workflow'?'Workflows':panel==='stats'?'Reviews & shortcuts':'Settings'}</h2><button className="hud-button" aria-label="Close panel" onClick={()=>setPanel(null)}><X size={18}/></button></header>
    {panel==='workflow'&&<Workflow states={states} events={eventList} messages={visibleMessages} online={online} demo={demo} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} onSelect={choose} onCreate={()=>setCreatingAgent(true)}/>}
    {panel==='activity'&&<><div className="activity-filters"><label><Search size={15}/><input aria-label="Search activity" placeholder="Search tasks or agents" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filter agent" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All</option>{agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div><div className="scroll-panel">{!demo&&!historyLoaded&&<p className="review-load-state" role="status">Loading saved tasks…</p>}{!demo&&historyError&&<div className="review-load-state" role="status"><span>{historyError}</span><button type="button" onClick={()=>void retryHistory()}>Retry</button></div>}{filteredTasks.map(row=><button className="event-row" key={row.id} onClick={()=>choose(row.agentId,row.completionId)}><i style={{background:agents.find(a=>a.id===row.agentId)?.color}}/><div><strong>{row.title}</strong><span>{agents.find(a=>a.id===row.agentId)?.name} · {row.kind==='attention'?'Needs attention':row.done?'Done':'Task complete · To review'}</span></div><time>{relative(row.at,now)}</time></button>)}{!filteredTasks.length&&(demo||historyLoaded)&&!historyError&&<div className="empty-state">{taskRows.length?'No matching tasks':'No completed tasks or current attention'}{(query||filter!=='all')&&<button type="button" className="settings-action" onClick={()=>{setQuery('');setFilter('all');}}>Clear filters</button>}</div>}</div></>}
-   {panel==='stats'&&<ReviewSheet states={states} events={eventList} history={visibleHistory} expired={visibleExpired} reviewed={reviews} completed={completions} online={online} pending={reviewing} loading={!demo&&(!historyLoaded||!reviewsLoaded)} error={demo?'':historyError||serviceError} onRetry={()=>void retryHistory()} onDone={(id,at)=>void review(id,at)} onSelect={choose} onPanel={openPanel}/>}
+   {panel==='stats'&&<ReviewSheet states={states} events={eventList} history={visibleHistory} expired={visibleExpired} reviewed={reviews} completed={completions} online={online} pending={reviewing} loading={!demo&&(!historyLoaded||!reviewsLoaded)} error={demo?'':historyError||serviceError} onRetry={()=>void retryHistory()} bulkState={bulkReviews[`${bulkPrefix}:reviews:all`]} onDone={(id,at)=>void review(id,at)} onAllDone={reviewAll} onSelect={choose} onPanel={openPanel}/>}
    {panel==='settings'&&<div className="settings-panel">{serviceError&&<p className="inline-error" role="status">{serviceError}</p>}<a className="setting-row" href="https://vercel.com/pangea6/~/settings/billing" target="_blank" rel="noopener noreferrer"><span>Usage alert</span><b>US$10 <ArrowUpRight size={12}/></b></a><div className="setting-row"><span><Radio size={16}/>Bridge</span><b className={online?'online-text':''}>{connection==='locked'?'Locked':online?'Online':'Offline'}</b></div><div className="setting-row"><span><Gamepad2 size={16}/>Demo</span><button role="switch" aria-checked={demo} aria-label="Demo mode" className={`toggle ${demo?'on':''}`} onClick={toggleDemo}><i/></button></div><div className="setting-row lighting-setting"><span>{night?<Moon size={16}/>:<Sun size={16}/>}Lighting</span><LightingOptions mode={lightingMode} onChange={setLightingMode}/></div><div className="setting-row"><span><Pause size={16}/>Animations</span><button role="switch" aria-checked={!paused} aria-label="Animations" className={`toggle ${!paused?'on':''}`} onClick={()=>setPaused(v=>!v)}><i/></button></div><button className="settings-action" onClick={()=>void retryHistory()}><RefreshCw size={16}/>Refresh</button><button className="settings-action" onClick={lockOffice}><LogOut size={16}/>Lock</button><a className="settings-action" href="https://github.com/Ryanx-ai/ryancagents" target="_blank" rel="noreferrer"><GitBranch size={16}/>Source<ArrowUpRight size={13}/></a></div>}
   </section>}
   {error&&!selected&&!unlock&&<button className="toast" onClick={()=>setError('')}>{error}<X size={14}/></button>}

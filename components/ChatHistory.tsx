@@ -4,6 +4,7 @@ import {ArrowDown,Check,ChevronDown,ChevronUp,Eye,EyeOff,RefreshCw,TriangleAlert
 import type {AgentId,AgentState} from '../lib/model';
 import {chatHistoryViews,readPromptVisibility,savePromptVisibility,PROMPT_VISIBILITY_KEY,type ChatMessage,type ChatOutput,type ChatCompletion,type ChatEntry,type PromptVisibility} from '../lib/chat-history.mjs';
 import {normalizeMessageText} from '../lib/message-content.mjs';
+import {bulkReviewTargets,type BulkReviewState} from '../lib/bulk-review.mjs';
 import MessageContent from './MessageContent';
 import styles from './ChatHistory.module.css';
 
@@ -26,11 +27,13 @@ function OutputCard({entry,name,pending,reviewReady,onDone}:{entry:ChatEntry;nam
  </article>;
 }
 
-type Props={agent:{id:AgentId;name:string};state:AgentState;states:AgentState[];messages:ChatMessage[];history:ChatOutput[];completions:ChatCompletion[];expired:Record<string,boolean>;pending:Record<string,boolean>;loading:boolean;error:string;reviewReady:boolean;online:boolean;focusId?:string|null;onDone:(id:AgentId,at:string)=>void;onRetry:()=>unknown};
-export default memo(function ChatHistory({agent,state,states,messages,history,completions,expired,pending,loading,error,reviewReady,online,focusId,onDone,onRetry}:Props){
+type Props={agent:{id:AgentId;name:string};state:AgentState;states:AgentState[];messages:ChatMessage[];history:ChatOutput[];completions:ChatCompletion[];expired:Record<string,boolean>;pending:Record<string,boolean>;loading:boolean;error:string;reviewReady:boolean;online:boolean;focusId?:string|null;bulkState?:BulkReviewState;onDone:(id:AgentId,at:string)=>void;onArchiveDone:(id:AgentId,ids:string[])=>void;onRetry:()=>unknown};
+export default memo(function ChatHistory({agent,state,states,messages,history,completions,expired,pending,loading,error,reviewReady,online,focusId,bulkState,onDone,onArchiveDone,onRetry}:Props){
  const views=useMemo(()=>chatHistoryViews(agent.id,messages,history,completions,states,expired),[agent.id,messages,history,completions,states,expired]);
  const [view,setView]=useState<'recent'|'archive'>('recent');
  const entries=views[view];
+ const archiveTargets=useMemo(()=>bulkReviewTargets(views.archive,agent.id),[views.archive,agent.id]);
+ const archiveBusy=!!bulkState?.busy||archiveTargets.some(id=>pending[id]);
  const unfinished=completions.filter(row=>row.agentId===agent.id&&!row.done);
  const [preferences,setPreferences]=useState<Record<string,PromptVisibility>>({}),[preferenceError,setPreferenceError]=useState('');
  const [away,setAway]=useState(false),[newOutput,setNewOutput]=useState(false);
@@ -62,6 +65,7 @@ export default memo(function ChatHistory({agent,state,states,messages,history,co
  const attention=online&&(state.status==='waiting'||state.status==='error');
  return <div className={styles.timeline}>
   <div className={styles.toolbar}><nav className={styles.views} aria-label="Chat history range"><button type="button" aria-pressed={view==='recent'} onClick={()=>changeView('recent')}>Recent<span>{views.recent.length}</span></button><button type="button" aria-pressed={view==='archive'} onClick={()=>changeView('archive')}>Archive<span>{views.archive.length}</span></button></nav>{reviewReady&&unfinished.length>0&&<button type="button" onClick={()=>reveal(unfinished.at(-1)!.id)}><span className={styles.count}>{unfinished.length}</span>unfinished<ChevronDown size={13} aria-hidden="true"/></button>}</div>
+  {view==='archive'&&<div className={styles.bulkBar} aria-label={`${agent.name} archive review`}><div className={styles.bulkRow}><span><strong>{agent.name}</strong><small>Archive only</small></span><button type="button" disabled={loading||!reviewReady||archiveBusy||!archiveTargets.length} onClick={()=>onArchiveDone(agent.id,[...archiveTargets])} aria-label={`Mark all ${archiveTargets.length} archived outputs done for ${agent.name}`}>{archiveBusy?<RefreshCw size={14} className="spin" aria-hidden="true"/>:<Check size={14} aria-hidden="true"/>}{archiveBusy?'Saving…':`Mark all done (${archiveTargets.length})`}</button></div><p>Recent stays unchanged. Reviewed archives over 30 days old can expire.</p>{bulkState?.message&&<div className={`${styles.bulkFeedback} ${bulkState.error?styles.bulkError:''}`} role="status">{bulkState.message}</div>}</div>}
   <div ref={scroller} className={`chat-history ${styles.scroll}`} aria-label={`${agent.name} conversation history`} aria-busy={loading} onScroll={event=>{const element=event.currentTarget;const isPinned=element.scrollHeight-element.scrollTop-element.clientHeight<70;pinned.current=isPinned;setAway(!isPinned);if(isPinned)setNewOutput(false);}}>
    {error&&<div className={styles.notice} role="status"><span>{error} {entries.length?'Previously loaded history remains below.':''}</span><button type="button" onClick={()=>void onRetry()}><RefreshCw size={14} aria-hidden="true"/>Retry</button></div>}
    {preferenceError&&<p className={styles.preferenceError} role="status">{preferenceError}</p>}

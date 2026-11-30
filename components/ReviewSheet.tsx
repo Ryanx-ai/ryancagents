@@ -4,6 +4,7 @@ import {ArrowUpRight,Check,ChevronRight,RefreshCw,TriangleAlert,MessageSquare,Gi
 import {agents,type AgentId,type AgentState,type Activity as AgentActivity} from '../lib/model';
 import {reviewSheetState} from '../lib/completions.mjs';
 import {currentAttentionText,type ChatOutput} from '../lib/chat-history.mjs';
+import {bulkReviewTargets,type BulkReviewState} from '../lib/bulk-review.mjs';
 import {extractMessageLinks} from '../lib/message-links.mjs';
 import {normalizeMessageText} from '../lib/message-content.mjs';
 import MessageContent from './MessageContent';
@@ -17,10 +18,12 @@ function timestamp(at:string){return new Intl.DateTimeFormat('en-SG',{timeZone:'
 function preview(text:string){const first=text.trim().split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/(^|\s)#{1,6}\s/g,'$1').replace(/[*_`]/g,'').replace(/\s+/g,' ');return first.length>240?first.slice(0,237)+'…':first;}
 const ResultContent=memo(MessageContent);
 
-export default function ReviewSheet({states,events,history,expired,reviewed,completed,online,pending,loading,error,onRetry,onDone,onSelect,onPanel}:{states:AgentState[];events:AgentActivity[];history:ChatOutput[];expired:Record<string,boolean>;reviewed:Record<string,string>;completed:Record<string,boolean>;online:boolean;pending:Record<string,boolean>;loading:boolean;error:string;onRetry:()=>void;onDone:(id:AgentId,at:string)=>void;onSelect:(id:AgentId,completionId?:string)=>void;onPanel:(panel:'activity'|'workflow')=>void}){
+export default function ReviewSheet({states,events,history,expired,reviewed,completed,online,pending,loading,error,bulkState,onRetry,onDone,onAllDone,onSelect,onPanel}:{states:AgentState[];events:AgentActivity[];history:ChatOutput[];expired:Record<string,boolean>;reviewed:Record<string,string>;completed:Record<string,boolean>;online:boolean;pending:Record<string,boolean>;loading:boolean;error:string;bulkState?:BulkReviewState;onRetry:()=>void;onDone:(id:AgentId,at:string)=>void;onAllDone:(ids:string[])=>void;onSelect:(id:AgentId,completionId?:string)=>void;onPanel:(panel:'activity'|'workflow')=>void}){
  const [filter,setFilter]=useState<'review'|'done'|'all'>('review');
  const [expanded,setExpanded]=useState<Record<string,boolean>>({});
  const {rows,toReview,attention,visible,visibleAttention}=reviewSheetState(states,events,reviewed,completed,online,filter,history,expired) as {rows:Completion[];toReview:Completion[];attention:AgentState[];visible:Completion[];visibleAttention:AgentState[]};
+ const targets=bulkReviewTargets(toReview);
+ const bulkBusy=!!bulkState?.busy||targets.some(id=>pending[id]);
  return <div className="review-sheet">
   <div className="review-overview" aria-label="Office overview"><span><b>{loading?'…':toReview.length}</b> To review</span><span><b>{attention.length}</b> Attention</span><span><b>{online?states.filter(a=>a.status==='working').length:0}</b> Working</span></div>
   {loading&&<p className="review-load-state" role="status">Loading saved tasks and reviews…</p>}
@@ -32,6 +35,7 @@ export default function ReviewSheet({states,events,history,expired,reviewed,comp
   </nav>
   <nav className="review-agents" aria-label="Agent shortcuts">{agents.map(a=><button key={a.id} onClick={()=>onSelect(a.id)}><i style={{background:a.color}}/>{a.name.replace(' Ryan','')}<MessageSquare size={12}/></button>)}</nav>
   <div className="review-tabs" role="group" aria-label="Filter completions">{(['review','done','all'] as const).map(value=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{value==='review'?'To review':value==='done'?'Done':'All'}<span>{value==='review'?toReview.length:value==='done'?rows.length-toReview.length:rows.length}</span></button>)}</div>
+  <div className="review-bulk"><div><span><strong>All agents</strong><small>Recent and archived outputs</small></span><button type="button" disabled={loading||bulkBusy||filter==='done'||!targets.length} onClick={()=>onAllDone([...targets])} aria-label={`Mark all ${targets.length} unreviewed outputs done across all agents`}>{bulkBusy?<RefreshCw size={14} className="spin" aria-hidden="true"/>:<Check size={14} aria-hidden="true"/>}{bulkBusy?'Saving…':`Mark all done (${targets.length})`}</button></div><p>Current attention stays open. Reviewed archives over 30 days old can expire.</p>{bulkState?.message&&<div className={`review-bulk-feedback ${bulkState.error?'is-error':''}`} role="status">{bulkState.message}</div>}</div>
   <div className="review-list">
    {visibleAttention.map(a=><article className="review-item attention-item" key={`attention-${a.id}`}><div className="review-item-heading"><strong>{agents.find(agent=>agent.id===a.id)?.name}</strong><span className="review-state attention"><TriangleAlert size={12}/>Needs attention</span></div><p className="review-summary">{preview(normalizeMessageText(currentAttentionText(a,history)))}</p><div className="review-actions"><button onClick={()=>onSelect(a.id)}>Open Ryan<ChevronRight size={14}/></button></div></article>)}
    {visible.map(row=>{const agent=agents.find(a=>a.id===row.agentId)!;const result=normalizeMessageText(row.result||'');const links=extractMessageLinks(result);

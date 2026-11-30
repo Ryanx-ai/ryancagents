@@ -1,6 +1,6 @@
 import {NextResponse} from 'next/server';
 import {authorized,sameOrigin,botCheckResponse} from '../../../lib/server';
-import {readJSON,readOfficeStateConditional,acknowledgeOfficeReview,storageErrorResponse} from '../../../lib/storage';
+import {readJSON,readOfficeStateConditional,acknowledgeOfficeReview,acknowledgeOfficeReviews,storageErrorResponse} from '../../../lib/storage';
 import {completionKey,reviewWatermarks} from '../../../lib/completions.mjs';
 const headers={'Cache-Control':'private, no-store'};
 export const dynamic='force-dynamic';
@@ -17,7 +17,11 @@ export async function GET(req:Request){
 export async function POST(req:Request){
  if(!await authorized(req)||!sameOrigin(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
  const denied=await botCheckResponse();if(denied)return denied;
- let data;try{data=await req.json();}catch{return NextResponse.json({error:'Invalid review'},{status:400,headers});}
+ let data;try{const raw=await req.text();if(Buffer.byteLength(raw)>512*1024)return NextResponse.json({error:'Review selection is too large.'},{status:413,headers});data=JSON.parse(raw);}catch{return NextResponse.json({error:'Invalid review'},{status:400,headers});}
+ if(data?.action!==undefined){
+  try{return NextResponse.json(await acknowledgeOfficeReviews(data),{headers});}
+  catch(error){return storageErrorResponse(error,'Could not save the selected reviews. Retry the same selection.');}
+ }
  const key=typeof data?.completedAt==='string'?completionKey(data.agentId,data.completedAt):null;
  if(!key)return NextResponse.json({error:'Invalid review'},{status:400,headers});
  try{

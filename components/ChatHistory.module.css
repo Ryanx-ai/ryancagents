@@ -1,6 +1,16 @@
 .timeline { position:relative;display:flex;flex:1;flex-direction:column;min-height:0; }
 .toolbar { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;padding:9px 18px;border-bottom:1px solid #dae7e417;font-size:11px;color:#b9c7d0; }
 .toolbar button { display:flex;align-items:center;gap:6px;min-height:28px;color:#f0d2a0; }
+.bulkBar { flex-shrink:0;padding:10px 18px;border-bottom:1px solid #e5d3b322;background:#e1bc7906; }
+.bulkRow { display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap; }
+.bulkRow>span { min-width:0;flex:1; }
+.bulkRow strong { display:block;color:#e8d7b8;font-size:11px;font-weight:500; }
+.bulkRow small { display:block;margin-top:3px;color:#b1c0ca;font-size:10px; }
+.bulkRow button { display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:8px 11px;border:1px solid #e7c18c55;border-radius:6px;background:#e6c28d15;color:#f5d6a6;font-size:11px;font-weight:500; }
+.bulkRow button:not(:disabled):hover { background:#e6c28d28;border-color:#e7c18c88; }
+.bulkBar>p { margin:8px 0 0;color:#b4c3ce;font-size:10px;line-height:1.5; }
+.bulkFeedback { margin-top:9px;padding-top:8px;border-top:1px solid #d8e7de20;font-size:11px;line-height:1.5;color:#c5ddcb; }
+.bulkError { color:#efc3a6; }
 .views { display:flex;gap:3px; }
 .views button { padding:5px 7px;border-radius:5px;color:#adbecb; }
 .views button[aria-pressed=true] { color:#f1dbb4;background:#e7c48916; }
@@ -43,3 +53,4 @@
 .empty button { margin-top:12px;color:#f0d2a0;text-decoration:underline;font-size:12px;padding:6px; }
 .latest { position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;min-height:34px;padding:7px 12px;border:1px solid #d7c39c77;border-radius:20px;background:#293744f5;box-shadow:0 4px 18px #0005;color:#f1d9b3;font-size:11px; }
 @media(max-width:420px) { .toolbar { padding:7px 13px; }.scroll:global(.chat-history) { padding:7px 12px 24px; }.output { padding:13px; }.prompt { margin-left:14px;padding:11px; }.output time,.prompt time { font-size:9px; } }
+@media(max-width:420px) { .bulkBar { padding:8px 12px; }.bulkRow { gap:7px; }.bulkRow button { padding:8px;min-height:38px; }.bulkRow strong { font-size:10px; } }
