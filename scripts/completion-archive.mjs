@@ -5,6 +5,7 @@ import {createInterface} from 'node:readline';
 import {completionFromRecord,validateCompletion} from '../lib/completions.mjs';
 import {RequestBackoff,responseError} from './backoff.mjs';
 const fingerprint=item=>createHash('sha256').update(JSON.stringify(item)).digest('hex');
+export const ARCHIVE_REQUEST_TIMEOUT_MS=20000;
 
 // This journal is separate from the command queue: retaining a result never
 // replays a prompt. Only normalized task endings and hashes are stored here.
@@ -53,14 +54,30 @@ export class CompletionArchive{
   }
   return result;
  }
+ async upload(batch){
+  const controller=new AbortController();let timer,expired=false;
+  const timeout=Object.assign(new Error('Output history POST timed out after 20 seconds. The local batch was kept.'),{code:'ARCHIVE_TIMEOUT'});
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{expired=true;controller.abort();reject(timeout);},ARCHIVE_REQUEST_TIMEOUT_MS);});
+  // Keep acknowledgement changes outside the raced operation: a late body
+  // must never remove pending outputs after this attempt has already timed out.
+  const operation=(async()=>{
+   const response=await this.request(new URL('/api/completions',this.config.url),{method:'POST',headers:{Authorization:`Bearer ${this.config.bridgeKey}`,'Content-Type':'application/json'},body:JSON.stringify({version:1,completions:batch}),signal:controller.signal});
+   if(!response.ok)throw await responseError(response,'Output history POST');
+   return response.json();
+  })();
+  try{return await Promise.race([operation,deadline]);}
+  catch(error){
+   if(expired)throw timeout;
+   if(Number.isInteger(error?.status))throw error;
+   throw new Error(`Output history POST ${error instanceof SyntaxError?'returned invalid JSON':'request failed'}. The local batch was kept.`);
+  }finally{clearTimeout(timer);}
+ }
  async flush(){
   if(this.inflight)return this.inflight;
   if(!this.pending.size||!this.backoff.ready())return;
   this.inflight=(async()=>{
    const batch=this.batch();await this.save();
-   const response=await this.request(new URL('/api/completions',this.config.url),{method:'POST',headers:{Authorization:`Bearer ${this.config.bridgeKey}`,'Content-Type':'application/json'},body:JSON.stringify({version:1,completions:batch}),signal:AbortSignal.timeout(20000)});
-   if(!response.ok)throw await responseError(response,'Output history');
-   const receipt=await response.json();
+   const receipt=await this.upload(batch);
    if(receipt?.ok!==true||!Array.isArray(receipt.accepted)||batch.some(item=>!receipt.accepted.includes(item.id)))throw Error('Output history receipt was incomplete. The local batch was kept.');
    for(const item of batch){const digest=fingerprint(item);this.acknowledged[item.id]=digest;if(this.pending.has(item.id)&&fingerprint(this.pending.get(item.id))===digest)this.pending.delete(item.id);}
    await this.save();this.backoff.success();

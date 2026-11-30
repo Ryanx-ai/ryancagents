@@ -9,7 +9,7 @@ const weekdays=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
 export default function BoardCalendar({data,loading,error,activeId,disabled,onOpen,onRefresh,registerButton}:Props){
  const [selected,setSelected]=useState<string|null>(null),[month,setMonth]=useState<string|null>(null),[focused,setFocused]=useState<string|null>(null);
- const dayRefs=useRef(new Map<string,HTMLButtonElement>()),focusAfterRender=useRef(false);
+ const dayRefs=useRef(new Map<string,HTMLButtonElement>()),focusAfterRender=useRef(false),agendaScroll=useRef<HTMLDivElement>(null);
  const id=useId(),today=data?.day||'',coverage=data?boardCalendarCoverage(data):null;
  const currentMonth=month||today,days=useMemo(()=>boardMonthDays(currentMonth),[currentMonth]);
  const events=useMemo(()=>data?boardCalendarNotes(data,selected):[],[data,selected]);
@@ -24,6 +24,7 @@ export default function BoardCalendar({data,loading,error,activeId,disabled,onOp
   return result;
  },[events,selected,today]);
  useEffect(()=>{if(focusAfterRender.current){focusAfterRender.current=false;if(focused)dayRefs.current.get(focused)?.focus();}},[focused,currentMonth]);
+ useEffect(()=>{if(agendaScroll.current)agendaScroll.current.scrollTop=0;},[selected]);
  // Coverage can advance at Singapore midnight or after a fresh source snapshot.
  useEffect(()=>{if(selected&&coverage&&(selected<coverage.start||selected>coverage.end))setSelected(null);},[selected,coverage?.start,coverage?.end]);
  useEffect(()=>{if(month&&coverage&&(month.slice(0,7)<coverage.start.slice(0,7)||month.slice(0,7)>coverage.end.slice(0,7)))setMonth(null);},[month,coverage?.start,coverage?.end]);
@@ -57,8 +58,10 @@ export default function BoardCalendar({data,loading,error,activeId,disabled,onOp
   </aside>
   <section className={styles.agenda} aria-labelledby={`${id}-agenda`}>
    <div className={styles.agendaHeader}><div><h3 id={`${id}-agenda`}>{selected?boardDateLabel(selected):'Today & upcoming'}</h3><p>Google Calendar</p></div><span>{events.length} {events.length===1?'meeting':'meetings'}</span></div>
+   <div ref={agendaScroll} className={styles.agendaScroll} role="region" aria-label="Meeting list" tabIndex={0}>
    {(!reliable||!coverage)&&<p className={styles.syncWarning} role="status">{data.calendar.status==='unconfigured'?'Calendar sync is not configured.':data.calendar.status==='error'||error?'The latest update could not be loaded. Showing the last synced meetings.':data.calendar.status==='stale'?'This calendar needs an update. Showing the last synced meetings.':data.calendar.status==='waiting'?'Waiting for the calendar to sync.':'Calendar coverage is unavailable.'}</p>}
    {!events.length?<div className={styles.empty}><CalendarDays size={28}/><h4>{reliable&&coverage?'No meetings scheduled':'No synced meetings to show'}</h4><p>{reliable&&coverage?(selected?'No meetings on this date.':'No meetings in the synced dates.'):scopeLabel?'Refresh to check for a newer calendar snapshot.':'Upcoming meetings will appear after the calendar syncs.'}</p>{(!reliable||!coverage)&&<button type="button" disabled={loading} onClick={onRefresh}>Refresh</button>}</div>:<div className={styles.groups}>{groups.map(group=><section key={group.day} aria-label={boardDateLabel(group.day)}>{!selected&&<h4 className={styles.dayHeading}><time dateTime={group.day}>{group.day===today?'Today':boardDateLabel(group.day)}</time></h4>}<ol>{group.notes.map(note=><li key={note.id}><button type="button" ref={button=>registerButton(note.id,button)} disabled={disabled} className={`${styles.meeting} ${activeId===note.id?styles.active:''}`} onClick={()=>onOpen(note)} aria-label={`Open meeting: ${note.title}${note.done?', done on board':''}`}><span className={styles.meetingTime}>{note.calendar?.allDay?'All day':boardNoteTime(note).replace(' SGT','')}<i aria-hidden="true"/></span><span className={styles.meetingText}><strong>{note.title}</strong>{note.date<group.day&&<small>From {boardDateLabel(note.date)}</small>}{note.done&&<small className={styles.done}><Check size={11}/>Done on board</small>}</span><ArrowUpRight size={15}/></button></li>)}</ol></section>)}</div>}
+   </div>
   </section>
  </div>;
 }

@@ -23,7 +23,7 @@ function source(kind:SpriteKind){
 }
 async function colorSheet(kind:SpriteKind,palette:Palette,key:string,still:boolean,row:number){
  const cache=still?thumbnails:sheets;
- let pending=cache.get(key);if(pending)return pending;
+ let pending=cache.get(key);if(pending){cache.delete(key);cache.set(key,pending);return pending;}
  pending=(async()=>{
   const original=await source(kind);const canvas=document.createElement('canvas');
   try{
@@ -34,7 +34,9 @@ async function colorSheet(kind:SpriteKind,palette:Palette,key:string,still:boole
    ctx.putImageData(frame,0,0);return canvas.toDataURL('image/png');
   }finally{canvas.width=0;canvas.height=0;}
  })();
- cache.set(key,pending);if(cache.size>(still?64:24))cache.delete(cache.keys().next().value!);
+ // Eight recently used atlases cover the six Ryan outfits plus previews. A
+ // palette editing session must not retain two dozen full-sheet data URLs.
+ cache.set(key,pending);if(cache.size>(still?64:8))cache.delete(cache.keys().next().value!);
  pending.catch(()=>{if(cache.get(key)===pending)cache.delete(key);});return pending;
 }
 export function useRyanSheet(kind:SpriteKind,palette?:Palette|null,still=false,row=0):RyanSheet{

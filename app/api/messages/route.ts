@@ -3,6 +3,7 @@ import {authorized,bridgeAuthorized,sameOrigin,botCheckResponse} from '../../../
 import {readJSON,readOfficeStateConditional,enqueueOfficeMessage,recordOfficeReceipt,storageErrorResponse} from '../../../lib/storage';
 import {commandInput} from '../../../lib/game-state.mjs';
 import {officeCompletions,OFFICE_RETENTION} from '../../../lib/office-store.mjs';
+import {reviewWatermarks} from '../../../lib/completions.mjs';
 const headers={'Cache-Control':'private, no-store'};
 export const dynamic='force-dynamic';
 export async function GET(req:Request) {
@@ -19,7 +20,7 @@ export async function GET(req:Request) {
    return NextResponse.json({revision:state.queueRevision,messages:state.messages.filter(m=>m.status==='pending')},{headers:responseHeaders});
   }
   const messages=[...state.messages].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
-  return NextResponse.json({messages:bridge?messages.filter(m=>!['replied','failed','uncertain','expired'].includes(m.status)):messages,...(!bridge?{completions:officeCompletions(state),expired:state.expired||{},retention:OFFICE_RETENTION}:{})},{headers:responseHeaders});
+  return NextResponse.json({messages:bridge?messages.filter(m=>!['replied','failed','uncertain','expired'].includes(m.status)):messages,...(!bridge?{completions:officeCompletions(state),expired:state.expired||{},retention:OFFICE_RETENTION,completed:state.completed,reviewed:reviewWatermarks({},state.completed)}:{})},{headers:responseHeaders});
  }catch(error){return storageErrorResponse(error,'Messages unavailable. Retrying shortly.');}
 }
 export async function POST(req:Request) {

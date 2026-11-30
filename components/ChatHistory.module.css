@@ -54,3 +54,8 @@
 .latest { position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;min-height:34px;padding:7px 12px;border:1px solid #d7c39c77;border-radius:20px;background:#293744f5;box-shadow:0 4px 18px #0005;color:#f1d9b3;font-size:11px; }
 @media(max-width:420px) { .toolbar { padding:7px 13px; }.scroll:global(.chat-history) { padding:7px 12px 24px; }.output { padding:13px; }.prompt { margin-left:14px;padding:11px; }.output time,.prompt time { font-size:9px; } }
 @media(max-width:420px) { .bulkBar { padding:8px 12px; }.bulkRow { gap:7px; }.bulkRow button { padding:8px;min-height:38px; }.bulkRow strong { font-size:10px; } }
+
+.loadOlder { display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 0 12px; }
+.loadOlder > button { display:flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:8px 12px;border:1px solid #d8c49c44;border-radius:6px;color:#ecd2a7;background:#dfc18c0c;font-size:11px; }
+.loadOlder > button[aria-disabled=true] { color:#aebfc8;border-color:transparent;background:transparent;cursor:default; }
+.loadOlder > span { color:#acbdc7;font-size:10px; }

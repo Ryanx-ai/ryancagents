@@ -85,9 +85,9 @@ test('an obsolete one-day publisher cannot overwrite an established horizon or c
  const {rangeStart,rangeEnd,...oldFailure}=failed(NOW+120000);ingest(state,{...oldFailure,version:1},NOW+120000);assert.equal(state.source.rangeEnd,'2026-12-10');assert.deepEqual(state.calendar,before.calendar);
 });
 
-test('v2 duplicates coalesce for an hour and heartbeats preserve note versions',()=>{
+test('v2 duplicates coalesce for 15 minutes and heartbeats preserve note versions',()=>{
  const state=newBoardState();ingest(state,snapshot([future(),event()]));const before=structuredClone(state.calendar);
- const result=ingest(state,snapshot([event(),future()],NOW+30*60000),NOW+30*60000);assert.equal(result.changed,false);assert.equal(state.source.observedAt,new Date(NOW).toISOString());
+ const result=ingest(state,snapshot([event(),future()],NOW+14*60000),NOW+14*60000);assert.equal(result.changed,false);assert.equal(state.source.observedAt,new Date(NOW).toISOString());
  ingest(state,snapshot([future(),event()],NOW+HOUR),NOW+HOUR);assert.equal(state.source.observedAt,new Date(NOW+HOUR).toISOString());assert.deepEqual(state.calendar,before);
 });
 

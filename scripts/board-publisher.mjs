@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-export const BOARD_CHECKIN_MS=60*60*1000;
+export const BOARD_CHECKIN_MS=15*60*1000;
 export function calendarFingerprint(snapshot){
  const value={...snapshot};delete value.observedAt;
  if(Array.isArray(value.events))value.events=[...value.events].sort((a,b)=>a.eventId.localeCompare(b.eventId));

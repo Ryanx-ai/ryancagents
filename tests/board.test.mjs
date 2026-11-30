@@ -96,13 +96,18 @@ test('complete snapshots remove missing or moved events while partial/error chec
  assert.throws(()=>validateCalendarSnapshot({...failed,complete:true,events:[]},scope,NOW+120000));
  calendar(state,snapshot([event()],{observedAt:new Date(NOW+180000).toISOString()}),NOW+180000);assert.equal(state.source.reason,null);assert.equal(state.calendar[0].version,before[0].version);
 });
-test('duplicate publications skip writes, freshness heartbeats are hourly and stale snapshots cannot roll state back',async()=>{
+test('duplicate publications skip writes, 15-minute heartbeats stay fresh and stale snapshots cannot roll state back',async()=>{
  const f=fixture(),raw=snapshot();await update(f,s=>calendar(s,raw));
- await update(f,s=>calendar(s,raw));await update(f,s=>calendar(s,snapshot(undefined,{observedAt:new Date(NOW+30*60000).toISOString()}),NOW+30*60000));assert.equal(f.writes,1);
- await update(f,s=>calendar(s,snapshot(undefined,{observedAt:new Date(NOW+HOUR).toISOString()}),NOW+HOUR));assert.equal(f.writes,2);assert.equal(f.state.calendar[0].version,1);
+ await update(f,s=>calendar(s,raw));await update(f,s=>calendar(s,snapshot(undefined,{observedAt:new Date(NOW+14*60000).toISOString()}),NOW+14*60000));assert.equal(f.writes,1);
+ for(const minutes of [15,30,45,60]){
+  const at=NOW+minutes*60000;await update(f,s=>calendar(s,snapshot(undefined,{observedAt:new Date(at).toISOString()}),at));
+  assert.equal(f.state.source.observedAt,new Date(at).toISOString());assert.equal(f.state.calendar[0].version,1);
+  assert.equal(boardView(f.state,'2026-11-27',at+14*60000).calendar.status,'current');
+ }
+ assert.equal(f.writes,5);
  await assert.rejects(update(f,s=>calendar(s,snapshot([],{observedAt:new Date(NOW+30*60000).toISOString()}),NOW+HOUR)),e=>e.code==='CALENDAR_STALE');
  await assert.rejects(update(f,s=>calendar(s,snapshot([],{observedAt:new Date(NOW+HOUR).toISOString()}),NOW+HOUR)),e=>e.code==='CALENDAR_CONFLICT');
- assert.equal(boardView(f.state,'2026-11-27',NOW+HOUR+91*60000).calendar.status,'stale');
+ assert.equal(boardView(f.state,'2026-11-27',NOW+HOUR+25*60000+1).calendar.status,'stale');
 });
 test('calendar ingest and user acknowledgements merge through concurrent CAS writes',async()=>{
  const f=fixture();await update(f,s=>calendar(s,snapshot()));const note=f.state.calendar[0];
@@ -131,4 +136,16 @@ test('unsafe wire or persisted calendar links fail closed without replacing exis
  const state=newBoardState();calendar(state,snapshot());state.calendar[0].calendar.links=[{label:'Invalid persisted data',url:'http://example.com'}];
  const f=fixture(state);await assert.rejects(update(f,s=>createBoardNote(s,create(),NOW)),e=>e.code==='BOARD_STORAGE_INVALID');assert.equal(f.writes,0);assert.deepEqual(f.state,state);
  const noLinks=validateCalendarSnapshot(snapshot([event()]),scope,NOW),emptyLinks=validateCalendarSnapshot(snapshot([event({links:[]})]),scope,NOW);assert.deepEqual(noLinks,emptyLinks);
+});
+
+test('calendar freshness expires only after 25 minutes or a Singapore date change, without removing notes',()=>{
+ const state=newBoardState();calendar(state,snapshot());const note=state.calendar[0];
+ updateBoardNote(state,{id:note.id,version:note.version,patch:{done:true}},NOW+1);
+ const before=structuredClone(state.calendar);
+ assert.equal(boardView(state,'2026-11-27',NOW+25*60000).calendar.status,'current');
+ const stale=boardView(state,'2026-11-27',NOW+25*60000+1);assert.equal(stale.calendar.status,'stale');assert.equal(stale.notes[0].done,true);assert.deepEqual(state.calendar,before);
+ const late=Date.parse('2026-11-27T15:59:59Z');calendar(state,snapshot(undefined,{observedAt:new Date(late).toISOString()}),late);
+ assert.equal(boardView(state,'2026-11-27',late).calendar.status,'current');
+ assert.equal(boardView(state,'2026-11-28',late+1000).calendar.status,'stale');
+ assert.equal(boardView(state,'2026-11-28',late+1000,false).calendar.status,'unconfigured');
 });

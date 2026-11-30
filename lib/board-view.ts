@@ -34,7 +34,7 @@ export function boardNoteDateLabel(note:BoardNote){
 export function boardSyncLabel(calendar:BoardCalendarState){
  const at=calendar.observedAt?new Date(calendar.observedAt):null;
  const last=at&&Number.isFinite(at.getTime())?`${dateTimeFormat.format(at)} SGT`:null;
- if(calendar.status==='current')return last?`Calendar synced ${last}`:'Calendar sync time unavailable';
+ if(calendar.status==='current')return last?`Calendar checked ${last}`:'Calendar sync time unavailable';
  if(calendar.status==='unconfigured')return 'Calendar not synced';
  if(calendar.status==='waiting')return last?`Waiting for today’s calendar · last sync ${last}`:'Waiting for today’s calendar';
  return last?`Calendar ${calendar.status==='error'?'update failed':'needs an update'} · last sync ${last}`:`Calendar ${calendar.status==='error'?'update failed':'needs an update'}`;

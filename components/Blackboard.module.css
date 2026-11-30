@@ -197,3 +197,5 @@
  .selectedNote { outline-color: Highlight; }
  .note::before { display: none; }
 }
+
+.syncCadence { display:block; margin-top:3px; font-size:10px; opacity:.75; line-height:1.4; }

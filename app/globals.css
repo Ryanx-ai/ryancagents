@@ -282,3 +282,12 @@
 .office-sign-lettering { font-family: 'Space Grotesk', sans-serif; font-size: 14px; font-weight: 500; letter-spacing: .6px; fill: #e2c596; }
 
 @media (max-width:420px){.setting-row.lighting-setting{flex-direction:column;align-items:stretch;gap:12px}.lighting-setting>span{align-self:flex-start}}
+
+.release-status { border-bottom: 1px solid #ffffff19; padding-bottom: 12px; margin-bottom: 4px; }
+.release-status .setting-row { border:0; }
+.release-status b { font-size:12px; }
+.release-status b small { color:#a4adb5; font-size:9px; }
+.release-state { display:flex; align-items:center; gap:7px; font-size:11px; color:#a9beb1; }
+.release-state.available { color:#e9c68c; }
+.release-hint { font-size:11px; color:#a4adb5; line-height:1.5; margin:4px 0; }
+.release-status button:disabled { opacity:.45; cursor:not-allowed; }

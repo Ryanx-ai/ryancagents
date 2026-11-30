@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState,useCallback,useRef,useMemo} from 'react';
+import {memo,useEffect,useState,useCallback,useRef,useMemo} from 'react';
 import dynamic from 'next/dynamic';
 import {Activity,GitBranch,SlidersHorizontal,Sun,Moon,Pause,Play,LockKeyhole,X,Send,ArrowUpRight,BarChart3,Radio,Maximize,Minimize,Gamepad2,RefreshCw,Search,LogOut,Info,ClipboardList} from 'lucide-react';
 import Office,{Ryan} from './Office';
@@ -14,11 +14,12 @@ import ManagerResources from './ManagerResources';
 import AgentDock from './AgentDock';
 import StudioLaunchControl from './StudioLaunchControl';
 import ReviewSheet from './ReviewSheet';
+import ReleaseStatus,{observeRelease} from './ReleaseStatus';
 import {completionKey,completionRows} from '../lib/completions.mjs';
 import {unfinishedByAgent,taskActivityRows,type ChatMessage,type ChatOutput,type ChatCompletion} from '../lib/chat-history.mjs';
 import {parseBulkReviewReceipt,bulkReviewFeedback,demoBulkReviewReceipt,type BulkReviewRequest,type BulkReviewState} from '../lib/bulk-review.mjs';
 import {clearSubmittedDraft,appendVoiceDraft} from '../lib/chat-drafts.mjs';
-import {pollRetryDelay} from '../lib/polling.mjs';
+import {pollRetryDelay,pollRetryAfter,createVisiblePoller,type PollResult,type VisiblePoller} from '../lib/polling.mjs';
 import {agents,emptyAgents,type AgentId,type AgentState,type Snapshot} from '../lib/model';
 import {avatarMode,mergeReviews} from '../lib/game-state.mjs';
 const AgentCreator=dynamic(()=>import('./AgentCreator'),{ssr:false});
@@ -28,9 +29,23 @@ const DesignerVoiceInput=dynamic(()=>import('./DesignerVoiceInput'),{ssr:false})
 const Workflow=dynamic(()=>import('./Workflow'),{loading:()=> <div className="panel-loading"><RefreshCw className="spin" size={22}/></div>});
 type Message=ChatMessage;
 const noExpired:Record<string,boolean>={};
+const noBoardNotes:ReturnType<typeof boardNotesForView>=[];
+const MemoAgentDock=memo(AgentDock);
+function sameRecord(a:object|undefined,b:object){return !!a&&Object.keys(a).length===Object.keys(b).length&&Object.entries(b).every(([key,value])=>(a as Record<string,unknown>)[key]===value);}
+function retainSnapshot(previous:Snapshot|null,next:Snapshot|null):Snapshot|null{
+ if(!previous||!next)return next;
+ const oldAgents=new Map(previous.agents.map(agent=>[agent.id,agent])),oldEvents=new Map(previous.events.map(event=>[event.id,event]));
+ const agentList=next.agents.map(agent=>sameRecord(oldAgents.get(agent.id),agent)?oldAgents.get(agent.id)!:agent);
+ const eventList=next.events.map(event=>sameRecord(oldEvents.get(event.id),event)?oldEvents.get(event.id)!:event);
+ const agents=agentList.length===previous.agents.length&&agentList.every((agent,index)=>agent===previous.agents[index])?previous.agents:agentList;
+ const events=eventList.length===previous.events.length&&eventList.every((event,index)=>event===previous.events[index])?previous.events:eventList;
+ return {...next,agents,events};
+}
+function mergeFlags(current:Record<string,boolean>,incoming:Record<string,boolean>){return Object.entries(incoming).every(([key,value])=>current[key]===value)?current:{...current,...incoming};}
+function mergeReviewState(current:Record<string,string>,incoming:Record<string,string>){const next=mergeReviews(current,incoming);return sameRecord(current,next)?current:next;}
 type Panel='activity'|'workflow'|'stats'|'settings'|null;
 function relative(at:string|null|undefined,now:number){if(!at)return '—';const sec=Math.max(0,Math.floor((now-Date.parse(at))/1000));return sec<60?'now':sec<3600?`${Math.floor(sec/60)}m`:sec<86400?`${Math.floor(sec/3600)}h`:`${Math.floor(sec/86400)}d`;}
-function Button({label,active=false,onClick,children,badge}:{label:string;active?:boolean;onClick:()=>void;children:React.ReactNode;badge?:number}){return <button className={`hud-button ${active?'active':''}`} title={label} aria-label={label} aria-pressed={active} onClick={onClick}>{children}{!!badge&&<span className="button-badge">{badge}</span>}</button>;}
+function Button({label,active=false,onClick,children,badge}:{label:string;active?:boolean;onClick:()=>void;children:React.ReactNode;badge?:number|string}){return <button className={`hud-button ${active?'active':''}`} title={label} aria-label={label} aria-pressed={active} onClick={onClick}>{children}{!!badge&&<span className="button-badge">{badge}</span>}</button>;}
 function demoData(step:number,epoch:number):Snapshot {
  const completedAt=new Date(epoch).toISOString();
  const states:AgentState[]=[
@@ -49,12 +64,17 @@ function demoHistory(epoch:number):{messages:ChatMessage[];completions:ChatOutpu
  const background:ChatOutput[]=Array.from({length:22},(_,index)=>({id:completionKey('contacts',at(18-index*.4))!,agentId:'contacts',at:at(18-index*.4),title:`Demo research update ${index+1}`,result:`Demo research update ${index+1} is saved for comparison. This uses sample data only.`,kind:'completed'}));
  return {messages:[{id:promptA,agentId:'outreach',prompt:'Prepare a first set of outreach drafts and show the audience for review.',status:'replied',createdAt:at(35),repliedAt:at(30),completionAt:at(30),reply:first},{id:promptB,agentId:'outreach',prompt:'Prepare another set of drafts. Keep the first result available so I can compare them.\n\nPlease use the approved demo audience and report any items that still need review.',status:'replied',createdAt:at(25),repliedAt:at(20),completionAt:at(20),reply:second}],completions:[{id:completionKey('outreach',at(30))!,agentId:'outreach',at:at(30),title:'First draft set',result:first,kind:'completed',messageId:promptA},{id:completionKey('outreach',at(20))!,agentId:'outreach',at:at(20),title:'Second draft set',result:second,kind:'completed',messageId:promptB},...background]};
 }
-function useVisiblePolling(task:()=>Promise<number>,session:string|null){
- useEffect(()=>{if(!session)return;let active=true,running=false;let timer:ReturnType<typeof setTimeout>;
-  const run=async()=>{clearTimeout(timer);if(!active||running)return;if(document.hidden){timer=setTimeout(run,60000);return;}running=true;let delay=30000;try{delay=await task();}finally{running=false;if(active)timer=setTimeout(run,delay);}};
-  const visible=()=>{if(!document.hidden)void run();};document.addEventListener('visibilitychange',visible);void run();
-  return()=>{active=false;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);};
- },[task,session]);
+function useVisiblePolling(task:()=>Promise<PollResult>,session:string|null,urgent=false){
+ const taskRef=useRef(task),poller=useRef<VisiblePoller|null>(null);taskRef.current=task;
+ useEffect(()=>{
+  if(!session)return;
+  const controller=createVisiblePoller({task:()=>taskRef.current(),visible:()=>!document.hidden});poller.current=controller;
+  const visible=()=>{void controller.visibilityChanged();},wake=()=>{void controller.wake();};
+  document.addEventListener('visibilitychange',visible);window.addEventListener('focus',wake);window.addEventListener('online',wake);void controller.start();
+  return()=>{controller.stop();if(poller.current===controller)poller.current=null;document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',wake);window.removeEventListener('online',wake);};
+ },[session]);
+ useEffect(()=>{if(urgent)void poller.current?.wake();},[urgent]);
+ return useCallback(()=>poller.current?.wake()||Promise.resolve(),[]);
 }
 export default function Dashboard(){return <WardrobeProvider><OfficeDashboard/></WardrobeProvider>;}
 function OfficeDashboard(){
@@ -133,6 +153,7 @@ function OfficeDashboard(){
   const r=await fetch(url,{...init,signal:init.signal??AbortSignal.timeout(20000),headers:{...init.headers,Authorization:`Bearer ${token}`,...(cached?{'If-None-Match':cached}:{})}});
   if(tokenRef.current!==token)throw new Error('Session ended.');
   if(r.status===401){lockOffice();throw new Error('Unlock the office again.');}
+  if(r.ok||r.status===304)observeRelease(r.headers);
   return r;
  },[lockOffice]);
  const boardDay=now?new Date(now+8*60*60*1000).toISOString().slice(0,10):'';
@@ -144,46 +165,52 @@ function OfficeDashboard(){
  const studioEpoch=authEpoch.current;
  const studioAuthorized=()=>!!tokenRef.current&&tokenRef.current===sessionToken&&authEpoch.current===studioEpoch&&!demo;
  const board=useBlackboard(demo?null:sessionToken,boardDay,request,boardOpen);
- const todayNotes=board.data?boardNotesForView({...board.data,day:boardDay},'today'):[];
- function openBoard(){setSelected(null);setPanel(null);setBoardOpen(true);void board.refresh(false);}
- const refresh=useCallback(async()=>{
+ const todayNotes=useMemo(()=>board.data?boardNotesForView({...board.data,day:boardDay},'today'):noBoardNotes,[board.data,boardDay]);
+ const openBoard=useCallback(()=>{setSelected(null);setPanel(null);setBoardOpen(true);void board.refresh();},[board.refresh]);
+ const refresh=useCallback(async():Promise<PollResult>=>{
   const token=tokenRef.current;if(!token)return 10000;const sequence=++refreshSequence.current;
   let retryAfter:string|null=null;
   try{
-   const responses=await Promise.all([request('/api/activity',{cache:'no-store'}),request('/api/review?details=1',{cache:'no-store'})]);
-   const [activity,reviews]=await Promise.all(responses.map(async r=>r.status===304?null:r.json()));
+   const response=await request('/api/activity',{cache:'no-store'});retryAfter=response.headers.get('retry-after');
+   const activity=response.status===304?null:await response.json();
    if(tokenRef.current!==token||sequence!==refreshSequence.current)return 10000;
-   if(responses[0].ok&&activity){setConnection(activity.connection);setSnapshot(activity.snapshot);}
-   else if(responses[0].status===304)setConnection('connected');
-   if(responses[1].ok&&reviews){setReviewed(current=>mergeReviews(current,reviews.reviewed));setCompleted(current=>({...current,...reviews.completed}));setReviewsLoaded(true);}
-   const failed=responses.find(r=>!r.ok&&r.status!==304);
-   if(failed){retryAfter=failed.headers.get('retry-after');throw new Error((responses[0]===failed?activity:reviews)?.error||'Office storage is unavailable. Retrying shortly.');}
-   responses.forEach((r,i)=>{if(r.ok&&r.headers.get('etag'))etags.current.set(i===0?'/api/activity':'/api/review?details=1',r.headers.get('etag')!);});
+   if(response.status!==304){
+    if(!response.ok)throw new Error(activity?.error||'Office storage is unavailable. Retrying shortly.');
+    if(!activity||typeof activity.connection!=='string'||activity.snapshot!==null&&(!activity.snapshot||!Array.isArray(activity.snapshot.agents)||!Array.isArray(activity.snapshot.events)))throw new Error('Activity could not be loaded completely. Retrying shortly.');
+    setConnection(activity.connection);setSnapshot(previous=>retainSnapshot(previous,activity.snapshot));
+    if(response.headers.get('etag'))etags.current.set('/api/activity',response.headers.get('etag')!);
+   }else setConnection('connected');
    refreshFailures.current=0;setServiceError('');return 10000;
   }catch(e){
    if(tokenRef.current!==token||sequence!==refreshSequence.current)return 10000;
    setConnection('error');setServiceError(e instanceof Error?e.message:'Office storage is unavailable. Retrying shortly.');
-   etags.current.delete('/api/activity');etags.current.delete('/api/review?details=1');
-   return pollRetryDelay(++refreshFailures.current,retryAfter);
+   etags.current.delete('/api/activity');
+   return {delay:pollRetryDelay(++refreshFailures.current,retryAfter),retryAfterMs:pollRetryAfter(retryAfter)};
   }
  },[request]);
- useVisiblePolling(refresh,demo?null:sessionToken);
+ const wakeActivity=useVisiblePolling(refresh,demo?null:sessionToken);
  const waitingForReply=messages.some(m=>['pending','planning','queued','delivered'].includes(m.status));
- const pollMessages=useCallback(async()=>{
+ const pollMessages=useCallback(async():Promise<PollResult>=>{
   if(!sessionToken)return 10000;let retryAfter:string|null=null;
   const generation=messageGeneration.current;const sequence=++messagePollSequence.current;
   try{const r=await request('/api/messages',{cache:'no-store'});retryAfter=r.headers.get('retry-after');
    const data=r.status===304?null:await r.json();
    if(tokenRef.current!==sessionToken||sequence!==messagePollSequence.current)return 10000;
    if(generation!==messageGeneration.current){etags.current.delete('/api/messages');return 1500;}
-   if(r.status!==304){if(!r.ok)throw new Error(data?.error||'History is unavailable. Retrying shortly.');if(!Array.isArray(data?.messages)||!Array.isArray(data?.completions))throw new Error('History could not be loaded completely. Retrying shortly.');setMessages(data.messages);setHistory(data.completions);setExpired(current=>({...current,...(data.expired&&typeof data.expired==='object'&&!Array.isArray(data.expired)?data.expired:{})}));setHistoryLoaded(true);if(r.headers.get('etag'))etags.current.set('/api/messages',r.headers.get('etag')!);}
+   if(r.status!==304){
+    if(!r.ok)throw new Error(data?.error||'History is unavailable. Retrying shortly.');
+    if(!Array.isArray(data?.messages)||!Array.isArray(data?.completions)||!data.completed||typeof data.completed!=='object'||Array.isArray(data.completed)||Object.values(data.completed).some(flag=>flag!==true)||!data.reviewed||typeof data.reviewed!=='object'||Array.isArray(data.reviewed)||Object.values(data.reviewed).some(at=>typeof at!=='string'||!Number.isFinite(Date.parse(at))))throw new Error('History could not be loaded completely. Retrying shortly.');
+    setMessages(data.messages);setHistory(data.completions);setExpired(current=>mergeFlags(current,data.expired&&typeof data.expired==='object'&&!Array.isArray(data.expired)?data.expired:{}));
+    setReviewed(current=>mergeReviewState(current,data.reviewed));setCompleted(current=>mergeFlags(current,data.completed));setHistoryLoaded(true);setReviewsLoaded(true);
+    if(r.headers.get('etag'))etags.current.set('/api/messages',r.headers.get('etag')!);
+   }
    messageFailures.current=0;setHistoryError('');return waitingForReply?1500:10000;
-  }catch(e){if(tokenRef.current!==sessionToken||sequence!==messagePollSequence.current)return 10000;setHistoryError(e instanceof Error?e.message:'History is unavailable.');etags.current.delete('/api/messages');return pollRetryDelay(++messageFailures.current,retryAfter);}
+  }catch(e){if(tokenRef.current!==sessionToken||sequence!==messagePollSequence.current)return 10000;setHistoryError(e instanceof Error?e.message:'History is unavailable.');etags.current.delete('/api/messages');return {delay:pollRetryDelay(++messageFailures.current,retryAfter),retryAfterMs:pollRetryAfter(retryAfter)};}
  },[sessionToken,waitingForReply,request]);
- useVisiblePolling(pollMessages,demo?null:sessionToken);
- const retryHistory=useCallback(()=>Promise.all([pollMessages(),refresh()]),[pollMessages,refresh]);
+ const wakeMessages=useVisiblePolling(pollMessages,demo?null:sessionToken,waitingForReply);
+ const retryHistory=useCallback(()=>Promise.all([wakeMessages(),wakeActivity()]),[wakeMessages,wakeActivity]);
  useEffect(()=>{const restored=(e:PageTransitionEvent)=>{if(e.persisted)lockOffice();};window.addEventListener('pageshow',restored);return()=>window.removeEventListener('pageshow',restored);},[lockOffice]);
- useEffect(()=>{const tick=()=>setNow(Date.now());tick();const timer=setInterval(()=>{tick();setDemoStep(x=>x+1);},6000);const visible=()=>{if(!document.hidden)tick();};document.addEventListener('visibilitychange',visible);window.addEventListener('focus',tick);window.addEventListener('pageshow',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',tick);window.removeEventListener('pageshow',tick);};},[]);
+ useEffect(()=>{let timer:ReturnType<typeof setTimeout>;const tick=(advance=false)=>{clearTimeout(timer);if(document.hidden)return;setNow(Date.now());if(demo&&advance)setDemoStep(x=>x+1);timer=setTimeout(()=>tick(true),6000);};const wake=()=>tick();wake();document.addEventListener('visibilitychange',wake);window.addEventListener('focus',wake);window.addEventListener('pageshow',wake);return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',wake);window.removeEventListener('focus',wake);window.removeEventListener('pageshow',wake);};},[demo]);
  useEffect(()=>{const changed=()=>setFullscreen(!!document.fullscreenElement);document.addEventListener('fullscreenchange',changed);const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){setSelected(null);setPanel(null);}};window.addEventListener('keydown',escape);return()=>{document.removeEventListener('fullscreenchange',changed);window.removeEventListener('keydown',escape);};},[]);
  const visible=useMemo(()=>demo?demoData(demoStep,demoEpoch):snapshot,[demo,demoStep,demoEpoch,snapshot]);
  const demoArchive=useMemo(()=>demoHistory(demoEpoch),[demoEpoch]);
@@ -191,7 +218,7 @@ function OfficeDashboard(){
  const visibleExpired=demo?noExpired:expired;
  const visibleMessages=demo?demoArchive.messages:messages;
  const online=demo||connection==='connected'&&!!snapshot&&now-Date.parse(snapshot.observedAt)<150000;
- const states=useMemo(()=>agents.map(a=>visible?.agents.find(s=>s.id===a.id)||emptyAgents.find(s=>s.id===a.id)!),[visible]);
+ const states=useMemo(()=>agents.map(a=>visible?.agents.find(s=>s.id===a.id)||emptyAgents.find(s=>s.id===a.id)!),[visible?.agents]);
  const reviews=demo?demoReviewed:reviewed;
  const completions=demo?demoCompleted:completed;
  const bulkPrefix=demo?`demo-${demoEpoch}`:'live';
@@ -201,25 +228,26 @@ function OfficeDashboard(){
  const state=states.find(a=>a.id===selected);
  const mode=state?avatarMode(state,reviews,online):'idle';
  const attention=states.filter(a=>avatarMode(a,reviews,online)==='attention').length;
- const eventList=useMemo(()=>visible?.events||[],[visible]);
+ const eventList=useMemo(()=>visible?.events||[],[visible?.events]);
  const reviewRows=useMemo(()=>completionRows(states,eventList,reviews,completions,visibleHistory,visibleExpired) as ChatCompletion[],[states,eventList,reviews,completions,visibleHistory,visibleExpired]);
  const pendingCounts=useMemo(()=>unfinishedByAgent(reviewRows),[reviewRows]);
  const taskRows=useMemo(()=>taskActivityRows(reviewRows,states,online),[reviewRows,states,online]);
  const activityCount=taskRows.filter(row=>row.kind==='attention'||!row.done).length;
  const filteredTasks=taskRows.filter(row=>(filter==='all'||row.agentId===filter)&&`${row.title} ${agents.find(agent=>agent.id===row.agentId)?.name||''}`.toLowerCase().includes(query.trim().toLowerCase()));
  const toReview=reviewRows.filter(r=>!r.done).length;
- function choose(id:AgentId,target?:string){setSelected(id);setChatTarget(target||null);setPanel(null);setError('');}
+ const choose=useCallback((id:AgentId,target?:string)=>{setSelected(id);setChatTarget(target||null);setPanel(null);setError('');},[]);
  function openWardrobe(id:AgentId){setProfile(null);setCreatingAgent(false);setWardrobe(id);}
- function openPanel(next:Panel){setPanel(p=>p===next?null:next);setSelected(null);setError('');}
+ const openPanel=useCallback((next:Panel)=>{setPanel(p=>p===next?null:next);setSelected(null);setError('');},[]);
+ const openCreator=useCallback(()=>setCreatingAgent(true),[]);
  async function login(e:React.FormEvent){e.preventDefault();if(unlocking||!hydrated)return;const epoch=authEpoch.current;setUnlocking(true);setError('');try{const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:accessKey,personalKey})});const d=await r.json();if(authEpoch.current!==epoch)return;if(!r.ok||!d.token)throw new Error(d.error||'Could not unlock.');tokenRef.current=d.token;setSessionToken(d.token);setAccessKey('');setPersonalKey('');setDemo(false);}catch(e){if(authEpoch.current===epoch)setError(e instanceof Error?e.message:'Could not unlock.');}finally{if(authEpoch.current===epoch)setUnlocking(false);}}
  const review=useCallback(async(agentId:AgentId,completedAt:string)=>{
   if(!agentId||!completedAt)return;const id=completionKey(agentId,completedAt);if(!id||reviewing[id])return;
   if(demo){setDemoReviewed(v=>mergeReviews(v,{[agentId]:completedAt}));setDemoCompleted(v=>({...v,[id]:true}));return;}
   const epoch=authEpoch.current;setError('');setReviewing(v=>({...v,[id]:true}));
-  try{const r=await request('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agentId,completedAt})});if(!r.ok)throw new Error((await r.json()).error||'Could not save review.');if(authEpoch.current===epoch){setReviewed(v=>mergeReviews(v,{[agentId]:completedAt}));setCompleted(v=>({...v,[id]:true}));}}
+  try{const r=await request('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agentId,completedAt})});if(!r.ok)throw new Error((await r.json()).error||'Could not save review.');if(authEpoch.current===epoch){setReviewed(v=>mergeReviewState(v,{[agentId]:completedAt}));setCompleted(v=>mergeFlags(v,{[id]:true}));messageGeneration.current++;etags.current.delete('/api/messages');void wakeMessages();}}
   catch(e){if(authEpoch.current===epoch)setError(e instanceof Error?e.message:'Review failed.');}
   finally{if(authEpoch.current===epoch)setReviewing(v=>({...v,[id]:false}));}
- },[demo,request,reviewing]);
+ },[demo,request,reviewing,wakeMessages]);
  const reviewMany=useCallback(async(selection:BulkReviewRequest)=>{
   const ids=[...new Set(selection.ids)],scope=`${bulkPrefix}:${selection.action}:${selection.action==='archive'?selection.agentId:'all'}`;
   if(!ids.length||ids.length>10000||bulkLocks.current.has(scope)||[...bulkLocks.current.values()].some(active=>active.some(id=>ids.includes(id))))return;
@@ -264,7 +292,7 @@ function OfficeDashboard(){
   <Office states={states} selected={selected} onSelect={choose} onProfile={setProfile} night={night} onNightChange={setAutoNight} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} reviewed={reviews} pendingCounts={pendingCounts} online={online} boardNotes={todayNotes} boardDay={boardDay} onBoard={openBoard}/>
   <div className="hud-top-left"><button className="hq-badge" onClick={()=>{setSelected(null);setPanel(null);}} aria-label="Office"><span>r.</span><strong>HQ</strong></button>{demo&&<button className="demo-badge" onClick={()=>setDemo(false)}>Demo <X size={12}/></button>}</div>
   <div className="hud-top-right"><button className={`signal-badge ${online?'connected':''}`} title={connection==='locked'?'Unlock office':online?'Bridge connected':serviceError||'Bridge offline'} onClick={()=>openPanel('settings')}><i/>{connection==='locked'&&!demo?<LockKeyhole size={13}/>:<Radio size={14}/>}</button><OfficeLighting key={unlock?'locked':'unlocked'} mode={lightingMode} night={night} onChange={setLightingMode}/><Button label={fullscreen?'Exit fullscreen':'Fullscreen'} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={17}/>:<Maximize size={17}/>}</Button></div>
-  <div className={`hud-bottom ${profileStyles.loadout}`}><AgentDock states={states} reviewed={reviews} online={online} selected={selected} pendingCounts={pendingCounts} onSelect={choose} onCreate={()=>setCreatingAgent(true)} disabled={unlock}/><div className="hud-dock"><Button label="Activity" active={panel==='activity'} badge={activityCount} onClick={()=>openPanel('activity')}><Activity size={19}/></Button><Button label="Workflows" active={panel==='workflow'} onClick={()=>openPanel('workflow')}><GitBranch size={19}/></Button><Button label="Stats" badge={toReview} active={panel==='stats'} onClick={()=>openPanel('stats')}><BarChart3 size={19}/></Button><Button label="Blackboard" active={boardOpen} onClick={openBoard}><ClipboardList size={19}/></Button><span className="dock-divider"/><Button label={paused?'Resume animations':'Pause animations'} active={paused} onClick={()=>setPaused(v=>!v)}>{paused?<Play size={17}/>:<Pause size={17}/>}</Button><Button label="Settings" active={panel==='settings'} onClick={()=>openPanel('settings')}><SlidersHorizontal size={19}/></Button></div></div>
+  <div className={`hud-bottom ${profileStyles.loadout}`}><MemoAgentDock states={states} reviewed={reviews} online={online} selected={selected} pendingCounts={pendingCounts} onSelect={choose} onCreate={openCreator} disabled={unlock}/><div className="hud-dock"><Button label="Activity" active={panel==='activity'} badge={activityCount} onClick={()=>openPanel('activity')}><Activity size={19}/></Button><Button label="Workflows" active={panel==='workflow'} onClick={()=>openPanel('workflow')}><GitBranch size={19}/></Button><Button label="Stats" badge={toReview} active={panel==='stats'} onClick={()=>openPanel('stats')}><BarChart3 size={19}/></Button><Button label="Blackboard" badge={board.error||board.data&&['stale','error','waiting'].includes(board.data.calendar.status)?'!':undefined} active={boardOpen} onClick={openBoard}><ClipboardList size={19}/></Button><span className="dock-divider"/><Button label={paused?'Resume animations':'Pause animations'} active={paused} onClick={()=>setPaused(v=>!v)}>{paused?<Play size={17}/>:<Pause size={17}/>}</Button><Button label="Settings" active={panel==='settings'} onClick={()=>openPanel('settings')}><SlidersHorizontal size={19}/></Button></div></div>
   {chosen&&state&&<section ref={chatRef} className="floating-panel chat-panel" role="dialog" aria-label={`Chat with ${chosen.name}`}>
    <header className="panel-header"><div className="chat-avatar" style={{'--agent-color':chosen.color} as React.CSSProperties}><Ryan size={54} still agentId={chosen.id}/></div><div><div className={profileStyles.nameRow}><h2>{chosen.name}</h2><button type="button" className={profileStyles.infoButton} onClick={()=>setProfile(chosen.id)} aria-label={`View ${chosen.name} profile`} title="Character profile" aria-haspopup="dialog"><Info size={15} aria-hidden="true"/></button></div><span className={`compact-status ${mode}`}>{!online||mode==='offline'?'Offline':(mode==='review'||mode==='idle'&&!!pendingCounts[chosen.id])?'Ready for review':mode==='attention'?'Needs attention':mode==='working'?'Working':'Idle'}</span></div>{chosen.thread&&<a className="hud-button" href={`codex://threads/${chosen.thread}`} aria-label="Open original Codex chat" title="Open in Codex"><ArrowUpRight size={17}/></a>}<button className="hud-button" onClick={()=>setSelected(null)} aria-label="Close chat"><X size={18}/></button></header>
    {chosen.id==='manager'&&<ManagerResources request={studioRequest} disabled={demo||unlock} isAuthorized={studioAuthorized}/>}
@@ -274,10 +302,10 @@ function OfficeDashboard(){
    <form className="prompt-composer" method="post" onSubmit={send}><textarea aria-label={`Message ${chosen.name}`} placeholder={chosen.id==='manager'?'Summarize, plan, or delegate…':`Message ${chosen.name}…`} value={drafts[chosen.id]||''} maxLength={4000} onChange={e=>setDrafts(v=>({...v,[chosen.id]:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!e.repeat)e.currentTarget.form?.requestSubmit();}}}/>{chosen.id==='designer'&&!unlock&&!profile&&!wardrobe&&!creatingAgent&&!boardOpen&&<DesignerVoiceInput disabled={sending} onBusyChange={setVoiceBusy} remainingChars={Math.max(0,4000-(drafts.designer?.length||0)-(drafts.designer?1:0))} onInsert={insertVoice}/>}<div className="composer-bottom">{chosen.thread?<a href={`codex://threads/${chosen.thread}`}><span className="codex-symbol">✳</span>Codex<ArrowUpRight size={11}/></a>:<span><span className="codex-symbol">✳</span>Manager · Codex</span>}<button className="send-button" type="submit" disabled={!hydrated||sending||chosen.id==='designer'&&voiceBusy||!drafts[chosen.id]?.trim()} aria-label="Send to Codex">{sending?<RefreshCw className="spin" size={16}/>:<Send size={17}/>}</button></div></form>
   </section>}
   {panel&&<section className={`floating-panel utility-panel ${panel==='workflow'?`wide-panel ${profileStyles.workflowWindow}`:panel==='stats'?'review-panel':''}`} role="dialog" aria-label={panel}><header className="panel-header"><h2>{panel==='activity'?'Activity':panel==='workflow'?'Workflows':panel==='stats'?'Reviews & shortcuts':'Settings'}</h2><button className="hud-button" aria-label="Close panel" onClick={()=>setPanel(null)}><X size={18}/></button></header>
-   {panel==='workflow'&&<Workflow states={states} events={eventList} messages={visibleMessages} online={online} demo={demo} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} onSelect={choose} onCreate={()=>setCreatingAgent(true)}/>}
+   {panel==='workflow'&&<Workflow states={states} events={eventList} messages={visibleMessages} online={online} demo={demo} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} onSelect={choose} onCreate={openCreator}/>}
    {panel==='activity'&&<><div className="activity-filters"><label><Search size={15}/><input aria-label="Search activity" placeholder="Search tasks or agents" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filter agent" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All</option>{agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div><div className="scroll-panel">{!demo&&!historyLoaded&&<p className="review-load-state" role="status">Loading saved tasks…</p>}{!demo&&historyError&&<div className="review-load-state" role="status"><span>{historyError}</span><button type="button" onClick={()=>void retryHistory()}>Retry</button></div>}{filteredTasks.map(row=><button className="event-row" key={row.id} onClick={()=>choose(row.agentId,row.completionId)}><i style={{background:agents.find(a=>a.id===row.agentId)?.color}}/><div><strong>{row.title}</strong><span>{agents.find(a=>a.id===row.agentId)?.name} · {row.kind==='attention'?'Needs attention':row.done?'Done':'Task complete · To review'}</span></div><time>{relative(row.at,now)}</time></button>)}{!filteredTasks.length&&(demo||historyLoaded)&&!historyError&&<div className="empty-state">{taskRows.length?'No matching tasks':'No completed tasks or current attention'}{(query||filter!=='all')&&<button type="button" className="settings-action" onClick={()=>{setQuery('');setFilter('all');}}>Clear filters</button>}</div>}</div></>}
-   {panel==='stats'&&<ReviewSheet states={states} events={eventList} history={visibleHistory} expired={visibleExpired} reviewed={reviews} completed={completions} online={online} pending={reviewing} loading={!demo&&(!historyLoaded||!reviewsLoaded)} error={demo?'':historyError||serviceError} onRetry={()=>void retryHistory()} bulkState={bulkReviews[`${bulkPrefix}:reviews:all`]} onDone={(id,at)=>void review(id,at)} onAllDone={reviewAll} onSelect={choose} onPanel={openPanel}/>}
-   {panel==='settings'&&<div className="settings-panel">{serviceError&&<p className="inline-error" role="status">{serviceError}</p>}<a className="setting-row" href="https://vercel.com/pangea6/~/settings/billing" target="_blank" rel="noopener noreferrer"><span>Usage alert</span><b>US$10 <ArrowUpRight size={12}/></b></a><div className="setting-row"><span><Radio size={16}/>Bridge</span><b className={online?'online-text':''}>{connection==='locked'?'Locked':online?'Online':'Offline'}</b></div><div className="setting-row"><span><Gamepad2 size={16}/>Demo</span><button role="switch" aria-checked={demo} aria-label="Demo mode" className={`toggle ${demo?'on':''}`} onClick={toggleDemo}><i/></button></div><div className="setting-row lighting-setting"><span>{night?<Moon size={16}/>:<Sun size={16}/>}Lighting</span><LightingOptions mode={lightingMode} onChange={setLightingMode}/></div><div className="setting-row"><span><Pause size={16}/>Animations</span><button role="switch" aria-checked={!paused} aria-label="Animations" className={`toggle ${!paused?'on':''}`} onClick={()=>setPaused(v=>!v)}><i/></button></div><button className="settings-action" onClick={()=>void retryHistory()}><RefreshCw size={16}/>Refresh</button><button className="settings-action" onClick={lockOffice}><LogOut size={16}/>Lock</button><a className="settings-action" href="https://github.com/Ryanx-ai/ryancagents" target="_blank" rel="noreferrer"><GitBranch size={16}/>Source<ArrowUpRight size={13}/></a></div>}
+   {panel==='stats'&&<ReviewSheet states={states} events={eventList} history={visibleHistory} expired={visibleExpired} reviewed={reviews} completed={completions} online={online} pending={reviewing} loading={!demo&&(!historyLoaded||!reviewsLoaded)} error={demo?'':historyError||serviceError} onRetry={retryHistory} bulkState={bulkReviews[`${bulkPrefix}:reviews:all`]} onDone={review} onAllDone={reviewAll} onSelect={choose} onPanel={openPanel}/>}
+   {panel==='settings'&&<div className="settings-panel"><ReleaseStatus busy={sending||voiceBusy||Object.values(drafts).some(Boolean)||Object.values(reviewing).some(Boolean)||bulkLocks.current.size>0||board.busyIds.size>0||!!profile||!!wardrobe||creatingAgent||boardOpen}/>{serviceError&&<p className="inline-error" role="status">{serviceError}</p>}<a className="setting-row" href="https://vercel.com/pangea6/~/settings/billing" target="_blank" rel="noopener noreferrer"><span>Usage alert</span><b>US$10 <ArrowUpRight size={12}/></b></a><div className="setting-row"><span><Radio size={16}/>Bridge</span><b className={online?'online-text':''}>{connection==='locked'?'Locked':online?'Online':'Offline'}</b></div><div className="setting-row"><span><Gamepad2 size={16}/>Demo</span><button role="switch" aria-checked={demo} aria-label="Demo mode" className={`toggle ${demo?'on':''}`} onClick={toggleDemo}><i/></button></div><div className="setting-row lighting-setting"><span>{night?<Moon size={16}/>:<Sun size={16}/>}Lighting</span><LightingOptions mode={lightingMode} onChange={setLightingMode}/></div><div className="setting-row"><span><Pause size={16}/>Animations</span><button role="switch" aria-checked={!paused} aria-label="Animations" className={`toggle ${!paused?'on':''}`} onClick={()=>setPaused(v=>!v)}><i/></button></div><button className="settings-action" onClick={()=>void retryHistory()}><RefreshCw size={16}/>Refresh</button><button className="settings-action" onClick={lockOffice}><LogOut size={16}/>Lock</button><a className="settings-action" href="https://github.com/Ryanx-ai/ryancagents" target="_blank" rel="noreferrer"><GitBranch size={16}/>Source<ArrowUpRight size={13}/></a></div>}
   </section>}
   {error&&!selected&&!unlock&&<button className="toast" onClick={()=>setError('')}>{error}<X size={14}/></button>}
   </div>

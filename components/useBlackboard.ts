@@ -1,42 +1,49 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
+import {createVisiblePoller,pollRetryDelay,pollRetryAfter,type VisiblePoller,type PollResult} from '../lib/polling.mjs';
 import type {BoardResponse,BoardNote,BoardNoteDraft,BoardUpdate} from '../lib/board.mjs';
 
 type Request=(url:string,init?:RequestInit)=>Promise<Response>;
 export function useBlackboard(session:string|null,day:string,request:Request,open=false){
  const [data,setData]=useState<BoardResponse|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState<string|null>(null);
  const [busyIds,setBusyIds]=useState<ReadonlySet<string>>(new Set());
- const active=useRef(session),activeDay=useRef(day),refreshCurrent=useRef<()=>Promise<void>>(async()=>{}),etag=useRef(''),sequence=useRef(0),lastRead=useRef(0),busy=useRef(new Set<string>());
- active.current=session;activeDay.current=day;
- const refresh=useCallback(async(force=true)=>{
-  if(!session||active.current!==session||!day)return;
-  if(!force&&performance.now()-lastRead.current<10000)return;
-  lastRead.current=performance.now();const run=++sequence.current;setLoading(true);
+ const active=useRef(session),activeDay=useRef(day),refreshCurrent=useRef<()=>Promise<void>>(async()=>{}),etag=useRef(''),sequence=useRef(0),busy=useRef(new Set<string>());
+ const controller=useRef<VisiblePoller|null>(null),openRef=useRef(open),failures=useRef(0);
+ const busySession=useRef(session);
+ active.current=session;activeDay.current=day;openRef.current=open;
+ const read=useCallback(async():Promise<PollResult>=>{
+  const delay=()=>openRef.current?30000:120000;
+  if(!session||active.current!==session||!day)return delay();
+  const run=++sequence.current;setLoading(true);let retryAfter:string|null=null;
   try{
    const response=await request(`/api/board?day=${encodeURIComponent(day)}`,{cache:'no-store',headers:etag.current?{'If-None-Match':etag.current}:{}});
-   const body=response.status===304?null:await response.json();
-   if(active.current!==session||run!==sequence.current)return;
+   retryAfter=response.headers.get('retry-after');const body=response.status===304?null:await response.json();
+   if(active.current!==session||activeDay.current!==day||run!==sequence.current)return delay();
    if(response.status!==304){if(!response.ok)throw new Error(body?.error||'The board could not be loaded. Try again.');if(body?.version!==1||body?.day!==day||!Array.isArray(body.notes))throw new Error('The board returned an unreadable response. Try again.');setData(body);etag.current=response.headers.get('etag')||'';}
-   setError(null);
-  }catch(cause){if(active.current===session&&run===sequence.current)setError(cause instanceof Error?cause.message:'The board could not be loaded.');}
-  finally{if(active.current===session&&run===sequence.current)setLoading(false);}
+   failures.current=0;setError(null);return delay();
+  }catch(cause){
+   if(active.current===session&&activeDay.current===day&&run===sequence.current){setError(cause instanceof Error?cause.message:'The board could not be loaded.');return {delay:Math.max(30000,pollRetryDelay(++failures.current,retryAfter)),retryAfterMs:pollRetryAfter(retryAfter)};}
+   return delay();
+  }finally{if(active.current===session&&activeDay.current===day&&run===sequence.current)setLoading(false);}
  },[session,day,request]);
+ const readRef=useRef(read);readRef.current=read;
+ const refresh=useCallback(async()=>{await controller.current?.wake();},[]);
  refreshCurrent.current=refresh;
  useEffect(()=>{
-  sequence.current++;etag.current='';lastRead.current=0;busy.current.clear();setBusyIds(new Set());setData(null);setError(null);setLoading(false);
-  if(!session)return;
-  void refresh();const visible=()=>{if(!document.hidden)void refresh(false);};
-  document.addEventListener('visibilitychange',visible);return()=>{document.removeEventListener('visibilitychange',visible);sequence.current++;};
- },[session,day,refresh]);
- useEffect(()=>{
-  if(!session||!open)return;
-  let stopped=false,timer:ReturnType<typeof setTimeout>;
-  const schedule=()=>{clearTimeout(timer);if(!stopped&&!document.hidden)timer=setTimeout(tick,120000);};
-  const tick=async()=>{if(stopped||document.hidden)return;try{await refresh(false);}finally{schedule();}};
-  const visible=()=>{if(document.hidden)clearTimeout(timer);else schedule();};
-  schedule();document.addEventListener('visibilitychange',visible);
-  return()=>{stopped=true;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);};
- },[session,open,refresh]);
+  sequence.current++;etag.current='';failures.current=0;
+  // A new calendar day does not cancel saves. Keep their IDs locked until the
+  // same-session mutation settles; only an auth change discards private state.
+  if(busySession.current!==session){busySession.current=session;busy.current.clear();setBusyIds(new Set());}
+  setData(null);setError(null);setLoading(false);
+  if(!session||!day)return;
+  const poller=createVisiblePoller({task:()=>readRef.current(),visible:()=>!document.hidden,minGap:10000});controller.current=poller;
+  const visible=()=>{void poller.visibilityChanged();},wake=()=>{void poller.wake();};
+  document.addEventListener('visibilitychange',visible);window.addEventListener('focus',wake);window.addEventListener('online',wake);void poller.start();
+  return()=>{poller.stop();if(controller.current===poller)controller.current=null;document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',wake);window.removeEventListener('online',wake);sequence.current++;};
+ },[session,day]);
+ // Keep the office's post-it preview fresh even when the board is closed.
+ // Opening it accelerates the same single-flight poller, never a second loop.
+ useEffect(()=>{if(open)void refresh();},[open,refresh]);
  async function mutate(method:'POST'|'PATCH',input:BoardNoteDraft|BoardUpdate):Promise<BoardNote>{
   if(!session||active.current!==session)throw new Error('Unlock the office first.');
   if(busy.current.has(input.id))throw new Error('This note is still saving.');

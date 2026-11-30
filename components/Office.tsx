@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from 'react';
+import {memo,useEffect,useRef,useState} from 'react';
 import {agents,emptyAgents,type AgentState,type AgentId,type Status} from '../lib/model';
 import {avatarMode,needsReview,nextCompletionCue,ambientStep,activityBubble} from '../lib/game-state.mjs';
 import {getOfficeTime} from '../lib/office-time.mjs';
@@ -18,7 +18,7 @@ const places:Record<AgentId,{home:number;floor:'upstairs'|'downstairs'}>={
  proposal:{home:79,floor:'downstairs'},
 };
 type RyanProps={status?:Status;size?:number;still?:boolean;pose?:string;manager?:boolean;agentId?:AgentId;palette?:Palette|null;jennOutfit?:JennOutfit};
-export function Ryan(props:RyanProps){return props.agentId==='jenn'?<JennAvatar {...props}/>:<RyanSprite {...props}/>;}
+export const Ryan=memo(function Ryan(props:RyanProps){return props.agentId==='jenn'?<JennAvatar {...props}/>:<RyanSprite {...props}/>;});
 function JennAvatar({status='idle',size=132,still=false,pose,jennOutfit}:RyanProps){
  const saved=useJennOutfit();
  return <JennSprite outfit={jennOutfit||saved} size={size} still={still} pose={pose||status}/>;
@@ -65,7 +65,7 @@ function Monitor({x,y,agentId,color,active=false,kind='worker'}:{x:number;y:numb
  </g>;
 }
 
-function Actor({agent,index,state,mode,pendingCount,online,selected,onSelect,onProfile,paused}:{agent:typeof agents[number];index:number;state:AgentState;mode:string;pendingCount:number;online:boolean;selected:boolean;onSelect:()=>void;onProfile:()=>void;paused:boolean}) {
+const Actor=memo(function Actor({agent,index,state,mode,pendingCount,online,selected,onSelect,onProfile,paused,hidden}:{agent:typeof agents[number];index:number;state:AgentState;mode:string;pendingCount:number;online:boolean;selected:boolean;onSelect:(id:AgentId)=>void;onProfile:(id:AgentId)=>void;paused:boolean;hidden:boolean}) {
  const {home,floor}=places[agent.id];
  const [x,setX]=useState(home);const [ambient,setAmbient]=useState('idle');
  const [walkDuration,setWalkDuration]=useState(4200);
@@ -80,7 +80,7 @@ function Actor({agent,index,state,mode,pendingCount,online,selected,onSelect,onP
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   const stop=()=>{clearTimeout(timer);setAmbient('idle');};
   const freeze=()=>{const el=actor.current;if(el?.parentElement){const frozen=parseFloat(getComputedStyle(el).left)/el.parentElement.clientWidth*100;if(Number.isFinite(frozen)){setX(frozen);position.current=frozen;}}stop();};
-  if(paused){freeze();return;}
+  if(paused||hidden){freeze();return;}
   if(!['idle','offline','review'].includes(visualMode)){setX(home);position.current=home;setAmbient('idle');return;}
   if(selected){freeze();return;}
   const act=()=>{const next=ambientStep(index,sequence.current++,position.current);setWalkDuration(next.duration);setAmbient(next.pose);setX(next.x);position.current=next.x;timer=setTimeout(act,next.duration);};
@@ -88,25 +88,27 @@ function Actor({agent,index,state,mode,pendingCount,online,selected,onSelect,onP
   if(reduced.matches)freeze();else timer=setTimeout(act,200+index*450);
   reduced.addEventListener('change',motionChanged);
   return()=>{clearTimeout(timer);reduced.removeEventListener('change',motionChanged);};
- },[visualMode,home,index,paused,selected]);
+ },[visualMode,home,index,paused,hidden,selected]);
  const pose=celebrating?'celebrate':mode==='attention'?'attention':mode==='working'?'working':ambient;
  const bubble=activityBubble(state,online);
  return <div ref={actor} className={`world-ryan ${styles.actor} ${floor} ${agent.id} ${visualMode} ${mode==='review'&&!celebrating?'settled-review':''} ${selected?'selected':''}`} style={{left:`${x}%`,'--agent-color':agent.color,'--walk-duration':`${walkDuration}ms`,'--sprite-duration':pose==='idle'?'2.4s':pose.startsWith('walk')?'.85s':'1.2s'} as React.CSSProperties} role="group" aria-label={agent.name} data-pose={pose} data-floor={floor}>
-  <button type="button" className={styles.chatHit} onClick={onSelect} aria-label={`Talk to ${agent.name}${mode==='attention'?', needs attention':''}${pendingCount?`, ${pendingCount} unfinished task${pendingCount===1?'':'s'}`:''}`}/>
+  <button type="button" className={styles.chatHit} onClick={()=>onSelect(agent.id)} aria-label={`Talk to ${agent.name}${mode==='attention'?', needs attention':''}${pendingCount?`, ${pendingCount} unfinished task${pendingCount===1?'':'s'}`:''}`}/>
   {mode==='attention'&&<span className="attention-marker" aria-label="Needs attention">!</span>}
   {celebrating&&<><span className="yay-marker">yay!</span><span className="confetti" aria-hidden="true">{Array.from({length:8},(_,i)=><i key={i} style={{'--i':i} as React.CSSProperties}/>)}</span></>}
   {pendingCount>0&&!celebrating&&mode!=='attention'&&mode!=='working'&&<span className="review-marker" aria-label={`${pendingCount} unfinished task${pendingCount===1?'':'s'}`}>★</span>}
   {bubble&&<span className="thought-bubble" role="status"><span className="bubble-text">{bubble}</span></span>}
   <span className="sprite-shadow"/><Ryan status={state.status} size={112} pose={pose} still={paused} agentId={agent.id}/>
-  <span className={`actor-name ${styles.nameplate}`}><i aria-hidden="true"/><span>{agent.name}</span>{pendingCount>0&&<span className={styles.unfinishedCount} aria-label={`${pendingCount} unfinished task${pendingCount===1?'':'s'}`}>{pendingCount}</span>}<button type="button" className={styles.profileButton} onClick={onProfile} aria-label={`View ${agent.name} profile`} aria-haspopup="dialog" title={`View ${agent.name} profile`}><span aria-hidden="true">i</span></button></span>
+  <span className={`actor-name ${styles.nameplate}`}><i aria-hidden="true"/><span>{agent.name}</span>{pendingCount>0&&<span className={styles.unfinishedCount} aria-label={`${pendingCount} unfinished task${pendingCount===1?'':'s'}`}>{pendingCount}</span>}<button type="button" className={styles.profileButton} onClick={()=>onProfile(agent.id)} aria-label={`View ${agent.name} profile`} aria-haspopup="dialog" title={`View ${agent.name} profile`}><span aria-hidden="true">i</span></button></span>
  </div>;
-}
-export default function Office({states,selected,onSelect,onProfile,night,onNightChange,paused,reviewed,pendingCounts,online=true,boardNotes=[],boardDay='',onBoard}:{states:AgentState[];selected:AgentId|null;onSelect:(id:AgentId)=>void;onProfile:(id:AgentId)=>void;night:boolean;onNightChange:(night:boolean)=>void;paused:boolean;reviewed:Record<string,string>;pendingCounts?:Partial<Record<AgentId,number>>;online?:boolean;boardNotes?:BoardNote[];boardDay?:string;onBoard?:()=>void}) {
+});
+function Office({states,selected,onSelect,onProfile,night,onNightChange,paused,reviewed,pendingCounts,online=true,boardNotes=[],boardDay='',onBoard}:{states:AgentState[];selected:AgentId|null;onSelect:(id:AgentId)=>void;onProfile:(id:AgentId)=>void;night:boolean;onNightChange:(night:boolean)=>void;paused:boolean;reviewed:Record<string,string>;pendingCounts?:Partial<Record<AgentId,number>>;online?:boolean;boardNotes?:BoardNote[];boardDay?:string;onBoard?:()=>void}) {
  const camera=useRef<HTMLDivElement>(null);
+ const [hidden,setHidden]=useState(false);
+ useEffect(()=>{const sync=()=>setHidden(document.hidden);sync();document.addEventListener('visibilitychange',sync);return()=>document.removeEventListener('visibilitychange',sync);},[]);
  const boardDate=boardDay?new Intl.DateTimeFormat('en-SG',{timeZone:'Asia/Singapore',day:'numeric',month:'short'}).format(new Date(`${boardDay}T00:00:00+08:00`)):'';
  useEffect(()=>{if(selected&&camera.current){const el=camera.current;el.scrollTo({left:el.scrollWidth*places[selected].home/100-el.clientWidth/2,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}},[selected]);
  const working=(id:AgentId)=>states.find(s=>s.id===id)?.status==='working';
- return <div ref={camera} className={`office-camera ${night?'night':'day'} ${paused?'motion-paused':''}`}><div className="office-world office-world--duplex">
+ return <div ref={camera} className={`office-camera ${night?'night':'day'} ${paused||hidden?'motion-paused':''}`}><div className="office-world office-world--duplex">
   <svg className={`world-art ${styles.scene}`} viewBox="0 0 1100 800" preserveAspectRatio="none" role="img" aria-label="A two-storey office. Inbox Ryan, Outreach Ryan, Network Ryan, and Proposal Ryan have four desks downstairs. Manager Ryan and Designer Ryan have desks upstairs. Secretary Jenn stands between them, beside the live clock.">
    <image href={night?nightPlate.src:dayPlate.src} width="1100" height="800" preserveAspectRatio="none"/>
    <g transform="translate(513 118)"><rect x="-73" y="-11" width="146" height="26" rx="2" fill="#292e34" stroke="#73634c"/><text className="office-sign-lettering" textAnchor="middle" y="6">Ryan HQ</text></g>
@@ -116,7 +118,8 @@ export default function Office({states,selected,onSelect,onProfile,night,onNight
    {(['scheduler','outreach','contacts','proposal'] as const).map(id=><Monitor key={id} x={places[id].home*11} y={598} agentId={id} color={agents.find(a=>a.id===id)!.color} active={working(id)}/>)}
   </svg>
   {onBoard&&<button type="button" className={styles.blackboard} onClick={onBoard} aria-label={`Open today's blackboard${boardDate?`, ${boardDate}, Singapore time`:''}${boardNotes.length?`, ${boardNotes.filter(note=>!note.done).length} open notes`:''}`} aria-haspopup="dialog"><span className={styles.boardTitle}>Today {boardDate&&<time dateTime={boardDay}>{boardDate}</time>}</span><span className={styles.boardPapers}>{boardNotes.slice(0,4).map((note,i)=><span key={note.id} className={`${styles.boardPaper} ${note.done?styles.paperDone:''}`} style={{'--paper-tilt':`${i%2?3:-3}deg`,'--paper-color':({yellow:'#f0d98f',peach:'#eab9a0',mint:'#bbd3b0',blue:'#b7cfdc',lavender:'#cfc0dc'} as Record<string,string>)[note.color||'yellow']||'#f0d98f'} as React.CSSProperties}>{note.calendar&&<span className={styles.boardPaperTime}>{note.calendar.allDay?'All day':boardTimeLabel(note.calendar.start)}</span>}<span className={styles.boardPaperText}>{note.title}</span></span>)}{!boardNotes.length&&<span className={styles.boardEmpty}>Pin a note <span>+</span></span>}</span><span className={styles.chalk}/></button>}
-  {agents.map((agent,index)=>{const state=states.find(a=>a.id===agent.id)||emptyAgents.find(a=>a.id===agent.id)!;return <Actor key={agent.id} agent={agent} index={index} state={state} mode={avatarMode(state,reviewed,online)} pendingCount={pendingCounts?(pendingCounts[agent.id]||0):(needsReview(state,reviewed)?1:0)} online={online} selected={selected===agent.id} onSelect={()=>onSelect(agent.id)} onProfile={()=>onProfile(agent.id)} paused={paused}/>;})}
+  {agents.map((agent,index)=>{const state=states.find(a=>a.id===agent.id)||emptyAgents.find(a=>a.id===agent.id)!;return <Actor key={agent.id} agent={agent} index={index} state={state} mode={avatarMode(state,reviewed,online)} pendingCount={pendingCounts?(pendingCounts[agent.id]||0):(needsReview(state,reviewed)?1:0)} online={online} selected={selected===agent.id} onSelect={onSelect} onProfile={onProfile} paused={paused} hidden={hidden}/>;})}
   <div className="world-vignette"/>
  </div></div>;
 }
+export default memo(Office);

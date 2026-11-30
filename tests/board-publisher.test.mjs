@@ -8,9 +8,9 @@ test('publisher fingerprint ignores check time and event order but detects sourc
  assert.notEqual(hash,calendarFingerprint({...snapshot,day:'2026-11-28'}));
  assert.notEqual(hash,calendarFingerprint({...snapshot,events:[{eventId:'a',title:'Moved'}]}));
 });
-test('unchanged calendars publish at most hourly and changed calendars publish next eligible cycle',()=>{
+test('unchanged calendars publish at most once per 15 minutes and changed calendars publish next eligible cycle',()=>{
  const now=10000000,journal={fingerprint:calendarFingerprint(snapshot),publishedAt:now};
- assert.equal(boardPublishDecision(snapshot,journal,now+15*60000).publish,false);
+ assert.equal(boardPublishDecision(snapshot,journal,now+14*60000).publish,false);
  assert.equal(boardPublishDecision(snapshot,journal,now+BOARD_CHECKIN_MS).publish,true);
  assert.equal(boardPublishDecision({...snapshot,events:[]},journal,now+1000).publish,true);
 });

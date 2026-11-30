@@ -135,7 +135,7 @@ export default function Blackboard({data,loading,error,busyIds,onRefresh,onCreat
      </form>}
     </section>}
    </div>
-   <footer className={styles.syncFooter}><CalendarDays size={14}/><span>{data?boardSyncLabel(data.calendar):'Calendar status unavailable'}</span>{data&&['stale','error'].includes(data.calendar.status)&&<span className={styles.syncDot} aria-label="Calendar needs attention"/>}</footer>
+   <footer className={styles.syncFooter}><CalendarDays size={14}/><span>{data?boardSyncLabel(data.calendar):'Calendar status unavailable'}<small className={styles.syncCadence}>Source checks about every 15 min while your Mac and Scheduler are available.</small></span>{data&&['stale','error'].includes(data.calendar.status)&&<span className={styles.syncDot} aria-label="Calendar needs attention"/>}</footer>
   </div>
  </dialog>;
 }

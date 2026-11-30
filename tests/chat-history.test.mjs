@@ -1,10 +1,42 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chatTimeline,globalChatTimeline,chatHistoryViews,taskActivityRows,RECENT_CHAT_LIMIT,unfinishedByAgent,PROMPT_VISIBILITY_KEY,parsePromptVisibility,savePromptVisibility,readPromptVisibility} from '../lib/chat-history.mjs';
+import {chatTimeline,globalChatTimeline,chatHistoryViews,taskActivityRows,RECENT_CHAT_LIMIT,ARCHIVE_RENDER_BATCH,archiveRenderWindow,unfinishedByAgent,PROMPT_VISIBILITY_KEY,parsePromptVisibility,savePromptVisibility,readPromptVisibility} from '../lib/chat-history.mjs';
+import {bulkReviewTargets} from '../lib/bulk-review.mjs';
 import {completionKey} from '../lib/completions.mjs';
 const at=n=>`2026-11-30T0${n}:00:00.000Z`;
 const output=(n,text='Same result',extra={})=>({id:completionKey('outreach',at(n)),agentId:'outreach',at:at(n),kind:'completed',title:'Completed task',result:text,...extra});
 const row=(n,done=false)=>({id:completionKey('outreach',at(n)),agentId:'outreach',completedAt:at(n),title:'Completed task',done,current:false});
+test('progressive archive rendering retains full bulk scope and reveals exact offscreen tasks',()=>{
+ const entries=Array.from({length:137},(_,i)=>({id:`output-outreach-${1800000000000+i}`,agentId:'outreach',kind:'output',completionId:`outreach-${1800000000000+i}`,text:`Fixture ${i}`,done:i%4===0}));
+ const original=structuredClone(entries),first=archiveRenderWindow(entries);
+ assert.equal(ARCHIVE_RENDER_BATCH,50);assert.equal(first.entries.length,50);assert.equal(first.hidden,87);assert.equal(first.entries[0].id,entries[87].id);
+ assert.equal(bulkReviewTargets(entries,'outreach').length,102,'unrendered unfinished tasks remain eligible for the full Archive action');
+ const second=archiveRenderWindow(entries,first.count+50);assert.equal(second.count,100);assert.equal(second.hidden,37);
+ const focused=archiveRenderWindow(entries,50,entries[12].completionId);assert.ok(focused.entries.some(entry=>entry.id===entries[12].id));assert.equal(focused.count,137);
+ assert.equal(archiveRenderWindow(entries,50,'missing').count,50);assert.equal(archiveRenderWindow(entries,NaN).count,50);assert.equal(archiveRenderWindow([],50).count,0);
+ assert.deepEqual(entries,original,'render windows never mutate or expire source history');
+});
+test('new archive arrivals preserve the loaded reading boundary and expiry removes only missing rows',()=>{
+ const entries=Array.from({length:120},(_,i)=>({id:`entry-${i}`,completionId:`task-${i}`}));
+ const first=archiveRenderWindow(entries,50),start=first.entries[0].id;
+ const grown=archiveRenderWindow([...entries,{id:'entry-120',completionId:'task-120'}],50,null,start);
+ assert.equal(grown.entries[0].id,start);assert.equal(grown.count,51);
+ const expanded=archiveRenderWindow([...entries,{id:'entry-120'}],grown.count+50,null,start);assert.equal(expanded.count,101);
+ const pruned=archiveRenderWindow(entries.slice(75),50,null,start);assert.equal(pruned.entries[0].id,'entry-75');assert.equal(pruned.count,45);
+});
+test('partitioned global timeline matches independent agent timelines across ties, receipts and expiry',()=>{
+ const ids=['scheduler','outreach','contacts','manager','designer','proposal','jenn'],messages=[],history=[],completions=[],expired={};
+ for(let i=0;i<140;i++){
+  const agentId=ids[i%ids.length],at=new Date(1800000000000+Math.floor(i/3)*1000).toISOString(),id=completionKey(agentId,at),messageId=`fixture-${i}`;
+  messages.push({id:messageId,agentId,prompt:`Prompt ${i}`,createdAt:at,completionAt:at,status:'replied',reply:`Reply ${i}`});
+  if(i%5)history.push({id,agentId,at,title:'Result',result:`Reply ${i}`,kind:i%4?'completed':'waiting',messageId});
+  if(i%5)completions.push({id,agentId,completedAt:at,title:'Result',done:i%3===0,current:false});
+  if(i%13===0)expired[id]=true;
+ }
+ const groups=[...new Set([...messages,...history,...completions].map(item=>item.agentId))];
+ const reference=groups.flatMap(id=>chatTimeline(id,messages,history,completions,null,expired)).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)||(a.kind===b.kind?a.id.localeCompare(b.id):a.kind==='prompt'?-1:1));
+ assert.deepEqual(globalChatTimeline(messages,history,completions,[],expired),reference);
+});
 test('timeline preserves separate identical task outputs and removes only linked receipt copies',()=>{
  const messages=[{id:'prompt-one',agentId:'outreach',createdAt:at(1),prompt:'Task one',status:'replied',repliedAt:at(2),reply:'Same result'},{id:'prompt-two',agentId:'outreach',createdAt:at(3),prompt:'Task two',status:'replied',repliedAt:at(4),reply:'Same result'}];
  const timeline=chatTimeline('outreach',messages,[output(2,'Same result',{messageId:'prompt-one'}),output(4)], [row(2),row(4,true)]);
