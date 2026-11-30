@@ -40,7 +40,7 @@ export default function Wardrobe({agent,onClose}:Props){
  const [palette,setPalette]=useState<Palette|null>(()=>saved||null),[dirty,setDirty]=useState(false),[notice,setNotice]=useState('');
  const [selectedOutfit,setSelectedOutfit]=useState<JennOutfit>(savedJennOutfit);
  const [pose,setPose]=useState(isJenn?'rbf':'idle');
- const poses=isJenn?previewPoses.map(item=>item.id==='idle'?{id:'rbf',label:'RBF'}:item):previewPoses;
+ const poses=isJenn?previewPoses.filter(item=>item.id!=='walk-right').map(item=>item.id==='idle'?{id:'rbf',label:'RBF'}:item):previewPoses;
  const dialogRef=useRef<HTMLDialogElement>(null),closeRef=useRef<HTMLButtonElement>(null),dismissed=useRef(false),backdropPress=useRef(false);
  const id=useId();
  useEffect(()=>{

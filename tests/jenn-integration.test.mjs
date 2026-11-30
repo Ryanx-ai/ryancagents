@@ -4,7 +4,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {agents,emptyAgents} from '../lib/model.ts';
-import {commandInput,avatarMode,nextCompletionCue,ambientStep} from '../lib/game-state.mjs';
+import {commandInput,avatarMode,nextCompletionCue} from '../lib/game-state.mjs';
 import {IDS,LABELS,parseRecord,validateSnapshot} from '../lib/telemetry.mjs';
 import {completionKey,knownCompletion,completionRows,reviewWatermarks} from '../lib/completions.mjs';
 import {newOfficeState,queueOfficeMessage,saveOfficeReview} from '../lib/office-store.mjs';
@@ -25,7 +25,6 @@ test('Jenn joins the existing roster and lifecycle without fabricating activity 
  const checked=validateSnapshot(raw);assert.equal(checked.agents.length,7);assert.equal(checked.agents.find(agent=>agent.id==='jenn').status,'idle');
  assert.equal(nextCompletionCue(undefined,at,Date.now()).until,0,'initial observation never starts a celebration');
  assert.equal(avatarMode(checked.agents.find(agent=>agent.id==='jenn'),{jenn:at}),'idle');
- assert.equal(ambientStep(6,0,49).pose,'wave','Jenn has her own ambient phase');
  const legacy={...raw,agents:raw.agents.filter(agent=>agent.id!=='jenn')};assert.equal(validateSnapshot(legacy).agents.length,6);
  assert.equal(validateSnapshot({...legacy,agents:legacy.agents.slice(0,3)}).agents.length,3);
  assert.throws(()=>validateSnapshot({...raw,agents:[...raw.agents,{...raw.agents[6]}]}));

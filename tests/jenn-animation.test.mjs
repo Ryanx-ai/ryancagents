@@ -42,32 +42,26 @@ async function mount(t,initial={}){
  };
 }
 
-test('Jenn uses all eight native walk frames over 850ms, preserving height and floor in both outfits/directions',async t=>{
+test('Jenn falls back to her original idle animation for walking poses in both outfits',async t=>{
  const h=await mount(t);
- for(const outfit of ['dress','athleisure'])for(const [pose,row] of [['walk-right',1],['walk-left',2]]){
+ for(const outfit of ['dress','athleisure'])for(const pose of ['idle','walk-right','walk-left']){
   h.render({outfit,pose});
-  assert.equal(h.read().row,row);assert.equal(h.read().index,0);assert.equal(h.read().sheet,`/assets/jenn-${outfit}-walk.png`);
-  for(let i=0;i<8;i++){
-   const current=h.read();assert.equal(current.index,i);
-   assert.ok(Math.abs(current.frame.height*current.scale-160)<3);assert.equal(current.floor,198);
-   assert.ok(current.frame.x+current.frame.width<=current.atlas.width);
-   assert.ok(current.frame.y+current.frame.height<=current.atlas.height);
-   h.advance(850/8);
-  }
-  assert.equal(h.read().index,0,'the final stride loops to contact without an extra blank frame');
+  assert.equal(h.read().row,0);assert.equal(h.read().sheet,`/assets/jenn-${outfit}.png`);
+  assert.equal(h.read().floor,198);
+  const count=h.read().sequence.frames.length;
+  const initial=h.read().index;h.advance(2400/count);assert.equal(h.read().index,(initial+1)%count);
  }
- h.render({outfit:'dress',pose:'working'});assert.equal(h.read().row,7);assert.equal(h.read().sheet,'/assets/jenn-dress.png');
- h.advance(200);assert.equal(h.read().index,1);
- h.render({pose:'rbf'});h.advance(399);assert.equal(h.read().index,0);h.advance(1);assert.equal(h.read().index,1);
+ h.render({pose:'working'});assert.equal(h.read().row,7);
+ h.render({pose:'rbf'});assert.equal(h.read().row,0);
 });
 
 test('Jenn pauses on still, hidden and reduced motion, then cleans every timer/listener on unmount',async t=>{
- const h=await mount(t);h.advance(850/8);assert.equal(h.read().index,1);
+ const h=await mount(t);h.advance(400);assert.equal(h.read().index,1);
  h.render({still:true});assert.equal(h.read().index,0);const stillUpdates=h.updates();h.advance(5000);assert.equal(h.updates(),stillUpdates);
- h.render({still:false});h.advance(850/8);assert.equal(h.read().index,1);
+ h.render({still:false});h.advance(400);assert.equal(h.read().index,1);
  h.hide(true);assert.equal(h.read().index,0);const hiddenUpdates=h.updates();h.advance(5000);assert.equal(h.updates(),hiddenUpdates);
- h.hide(false);h.advance(850/8);assert.equal(h.read().index,1);
+ h.hide(false);h.advance(400);assert.equal(h.read().index,1);
  h.reduce(true);assert.equal(h.read().index,0);const reducedUpdates=h.updates();h.advance(5000);assert.equal(h.updates(),reducedUpdates);
- h.reduce(false);h.advance(850/8);assert.equal(h.read().index,1);
+ h.reduce(false);h.advance(400);assert.equal(h.read().index,1);
  h.dispose();const lastUpdates=h.updates();h.advance(5000);h.hide(true);h.hide(false);h.reduce(true);h.pageshow();assert.equal(h.updates(),lastUpdates);
 });

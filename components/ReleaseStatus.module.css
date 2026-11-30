@@ -1,0 +1,20 @@
+.version { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 0 5px 8px; border-radius: 5px; text-align: right; color: #e7d4b0; }
+.version:hover { color: #f5dfb5; }
+.version > svg { color: #a8b5bc; flex-shrink: 0; }
+.dialog { width: min(480px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid #d2c4a955; border-radius: 13px; background: rgb(27 39 50 / 97%); color: #ece9df; box-shadow: 0 25px 100px #0007; overflow: hidden; backdrop-filter: blur(22px); }
+.dialog::backdrop { background: #08121f88; backdrop-filter: blur(5px); }
+.shell { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
+.header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 23px 24px 19px; flex-shrink: 0; border-bottom: 1px solid #ffffff17; }
+.header h2 { margin: 0; color: #edcf9c; font-family: 'Space Grotesk', sans-serif; font-size: 23px; font-weight: 500; line-height: 1.2; letter-spacing: -.5px; }
+.header p { margin: 8px 0 0; color: #b5c1c8; font-size: 12px; line-height: 1.5; }
+.header small { margin-left: 4px; color: #92a4af; font-size: 10px; }
+.close { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; padding: 0; border: 1px solid #bac6cc30; border-radius: 7px; color: #c6d0d5; }
+.close:hover { background: #dbe2e711; color: #f2dfba; }
+.body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 19px 24px 24px; }
+.body > time { display: block; color: #91a6b2; font-size: 11px; }
+.notes { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 20px; }
+.notes h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #ded9cb; }
+.notes p { margin: 0; font-size: 12px; line-height: 1.65; color: #b1c0c8; }
+@media (max-width: 380px) { .header { padding: 19px 18px 16px; }.body { padding: 17px 18px 20px; }.header h2 { font-size: 21px; } }
+@media (max-height: 450px) { .header { padding-block: 14px; }.body { padding-block: 14px; }.notes { margin-top: 14px; gap: 16px; } }
+@media (forced-colors: active) { .dialog, .close { border-color: CanvasText; }.version { text-decoration: underline; } }
