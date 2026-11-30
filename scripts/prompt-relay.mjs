@@ -6,6 +6,8 @@ import {normalizeMessageText} from '../lib/message-content.mjs';
 import {planWithCodex} from './manager.mjs';
 import {randomUUID,createHash} from 'node:crypto';
 import {RequestBackoff,responseError} from './backoff.mjs';
+import {prepareImageAttachments,cleanLocalImageAttachments} from './image-attachments.mjs';
+import {IMAGE_BRIDGE_CAPABILITY} from '../lib/image-attachments.mjs';
 export const commandLifetime=command=>command.source==='vercel-spending'?7*86400000:3600000;
 const run=promisify(execFile);
 export const MAX_RELAY_REPLY_BYTES=1024*1024;
@@ -38,6 +40,7 @@ function resumeWarning(result){
  return lines(result?.stderr).some(line=>resume.test(line)&&(failed.test(line)||/\bwarn(?:ing)?\b/i.test(line)))||lines(result?.stdout).some(line=>resume.test(line)&&failed.test(line)&&/\bwarn(?:ing)?\b/i.test(line));
 }
 const recordText=record=>{try{return messageText(record);}catch{return null;}};
+const entryPrompt=entry=>entry.dispatchPrompt||entry.prompt;
 const userRecordKey=record=>typeof record.payload?.id==='string'?`item:${record.payload.id}`:Number.isFinite(record.ordinal)?`ordinal:${record.ordinal}`:`${record.type}:${record.timestamp}`;
 const setReply=(entry,text)=>{
  // Keep the full answer in the private journal. An oversized server receipt is
@@ -51,6 +54,7 @@ export class PromptRelay {
  async load(){
   try{this.entries=JSON.parse(await readFile(this.path,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
   for(const item of Object.values(this.entries)){
+   if(item.status==='preparing'){item.status='failed';item.reply='Image preparation was interrupted before anything was queued. Send a new request with the images to try again.';item.dirty=true;}
    if(['dispatching','planning'].includes(item.status)){item.status='uncertain';item.dirty=true;}
    // The unmapped Manager has no session turn. Its persisted completed plan and
    // exact completedAt are the original completion evidence, including legacy
@@ -69,7 +73,7 @@ export class PromptRelay {
   // Race the complete response lifecycle, not just response headers. Some
   // transports/body readers can stall even after their signal was aborted.
   const operation=(async()=>{
-   const response=await fetch(url,{method,headers:{Authorization:`Bearer ${this.config.bridgeKey}`,'Content-Type':'application/json',...(conditional&&!recover&&this.queueETag?{'If-None-Match':this.queueETag}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
+   const response=await fetch(url,{method,headers:{Authorization:`Bearer ${this.config.bridgeKey}`,'Content-Type':'application/json','X-Office-Capabilities':IMAGE_BRIDGE_CAPABILITY,...(conditional&&!recover&&this.queueETag?{'If-None-Match':this.queueETag}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
    if(conditional&&response.status===304)return {response,result:{unchanged:true}};
    if(!response.ok)throw await responseError(response,label);
    return {response,result:await response.json()};
@@ -96,11 +100,18 @@ export class PromptRelay {
   }
   const agent=this.config.agents.find(a=>a.id===input.agentId);if(!agent?.threadId||!this.config.codexPath)throw new Error('Codex relay not configured');
   const expired=Date.now()-Date.parse(command.createdAt)>commandLifetime(command);
-  this.entries[input.id]={...input,createdAt:command.createdAt,pickedUpAt:new Date().toISOString(),status:expired?'expired':'dispatching',dirty:true};await this.save();
+  this.entries[input.id]={...input,createdAt:command.createdAt,pickedUpAt:new Date().toISOString(),status:expired?'expired':input.attachments?.length?'preparing':'dispatching',dirty:true};await this.save();
   if(expired)return;
+  if(input.attachments?.length){
+   try{
+    const prepared=await prepareImageAttachments(this.config,this.path,input),entry=this.entries[input.id];entry.dispatchPrompt=prepared.prompt;entry.status='dispatching';await this.save();
+   }catch{
+    const entry=this.entries[input.id];entry.status='failed';entry.reply='The images could not be prepared on the Mac. Nothing was queued to Codex. Send a new request with the images to try again.';entry.attachmentFailure={at:new Date().toISOString(),reason:'preparation-failed'};entry.dirty=true;await this.save();return;
+   }
+  }
   // At-most-once dispatch: a crash or ambiguous CLI result is never auto-retried.
   try{
-   const result=await this.run(this.config.codexPath,['queue','--thread',agent.threadId,'--message',input.prompt,'--resume'],{timeout:45000,maxBuffer:128*1024,env:{...process.env},windowsHide:true});
+   const result=await this.run(this.config.codexPath,['queue','--thread',agent.threadId,'--message',entryPrompt(this.entries[input.id]),'--resume'],{timeout:45000,maxBuffer:128*1024,env:{...process.env},windowsHide:true});
    const entry=this.entries[input.id];entry.queuedAt=new Date().toISOString();
    if(resumeWarning(result)){
     entry.dispatchDiagnostic={at:entry.queuedAt,reason:'resume-unconfirmed'};
@@ -144,7 +155,7 @@ export class PromptRelay {
   const owner=turnId||history.turnId;if(!owner)return;
   // Count every claimant, including already linked receipts, before selecting.
   // The old identical-prompt bug can give several entries the same matchedAt.
-  const matches=Object.values(this.entries).filter(e=>e.agentId===agentId&&e.matchedAt===record.timestamp&&e.prompt.trim()===text.text.trim());
+  const matches=Object.values(this.entries).filter(e=>e.agentId===agentId&&e.matchedAt===record.timestamp&&entryPrompt(e).trim()===text.text.trim());
   if(matches.length!==1||matches[0].completionAt||!['replied','delivered','uncertain'].includes(matches[0].status))return;
   const entry=matches[0];let link=history.links.get(entry.id);
   if(!link){link={matchedAt:entry.matchedAt,prompt:entry.prompt,turns:new Set(),recordKeys:new Set(),recordTypes:new Set(),completions:new Map()};history.links.set(entry.id,link);}
@@ -208,15 +219,15 @@ export class PromptRelay {
    const prompt=text.text.trim();if(!prompt)return;
    if(turnId&&turnId!==observed.turnId)observed={turnId,turnAt:at,userWindow:null};
    const key=userRecordKey(record);
-   const existing=Object.values(this.entries).find(e=>e.agentId===agentId&&e.prompt.trim()===prompt&&(e.matchedUserKey===key||e.matchedRecordKeys?.includes(key)));
+   const existing=Object.values(this.entries).find(e=>e.agentId===agentId&&entryPrompt(e).trim()===prompt&&(e.matchedUserKey===key||e.matchedRecordKeys?.includes(key)));
    if(existing){observed.userWindow=existing.matchedUserKey;this.observations.set(agentId,observed);return;}
    // Older logs may contain both event_msg and response_item for one input.
    // Each representation can bind once, rather than consuming the next copy of
    // an identical queued prompt. Separate same-kind items remain distinct.
-   const mirror=observed.turnId&&candidates.find(e=>e.matchedTurnId===observed.turnId&&e.prompt.trim()===prompt&&e.matchedRecordTypes&&!e.matchedRecordTypes.includes(record.type));
+   const mirror=observed.turnId&&candidates.find(e=>e.matchedTurnId===observed.turnId&&entryPrompt(e).trim()===prompt&&e.matchedRecordTypes&&!e.matchedRecordTypes.includes(record.type));
    if(mirror){mirror.matchedRecordKeys.push(key);mirror.matchedRecordTypes.push(record.type);mirror.dirty=true;observed.userWindow=mirror.matchedUserKey;this.observations.set(agentId,observed);return;}
    observed.userWindow=key;this.observations.set(agentId,observed);
-   const e=candidates.filter(e=>!e.matchedAt&&e.prompt.trim()===prompt).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0];
+   const e=candidates.filter(e=>!e.matchedAt&&entryPrompt(e).trim()===prompt).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0];
    if(e){e.matchedAt=record.timestamp;e.deliveredAt=record.timestamp;e.matchedTurnId=observed.turnId;e.matchedUserKey=key;e.matchedRecordKeys=[key];e.matchedRecordTypes=[record.type];e.status='delivered';clearDispatchReply(e);e.dirty=true;}
   }else if(text.role==='assistant'){
    // Keep the final-answer time, but wait for the matching task_complete before
@@ -228,7 +239,7 @@ export class PromptRelay {
  flushReceipts(){
   if(this.receiptTask)return this.receiptTask;
   if(!this.receiptBackoff.ready())return Promise.resolve();
-  const dirty=Object.values(this.entries).filter(e=>e.dirty&&e.status!=='dispatching'&&!(e.receiptFailure?.retryAt>Date.now()&&e.receiptFailure.fingerprint===receiptFingerprint(this.receipt(e))));
+  const dirty=Object.values(this.entries).filter(e=>e.dirty&&!['dispatching','preparing'].includes(e.status)&&!(e.receiptFailure?.retryAt>Date.now()&&e.receiptFailure.fingerprint===receiptFingerprint(this.receipt(e))));
   if(!dirty.length)return Promise.resolve();
   this.receiptTask=(async()=>{
    // Recovery can enrich many old receipts at once. Bound competing CAS writes
@@ -265,6 +276,7 @@ export class PromptRelay {
    if(!this.queueBackoff.ready())return;
    const recovery=Date.now()>=this.nextRecoveryAt;
    const response=await this.request('GET',undefined,{queue:'1',revision:this.queueRevision||'',...(recovery?{recover:'1'}:{})});
+   if(response.retainedImageMessages)try{await cleanLocalImageAttachments(this.path,response.retainedImageMessages);}catch{console.error('Private image cleanup deferred; unrelated messages continue.');}
    this.queueBackoff.success();
    if(!response.unchanged){
     for(const command of response.messages||[])if(command.status==='pending')this.pending.set(command.id,command);

@@ -1,0 +1,9 @@
+export type BoardFollowupMeta={taskId:string;kind:'followup_email'|'availability_review';company:string;contactDisplay:string;state:'scheduled'|'proposed'|'held'|'completed';dueAt:string|null;timeZone:'Asia/Singapore';conditional:true;sourceCheckedAt:string;sourceRef:string};
+export type BoardFollowupSource={status:'waiting'|'current'|'stale';observedAt:string|null};
+export function followupNoteId(value:unknown):boolean;
+export function validateFollowupSnapshot(value:unknown,now?:number):any;
+export function followupFingerprint(value:any):string;
+export function newFollowupProjection():any;
+export function checkedFollowupProjection(value:unknown):any;
+export function followupView(value:any,now?:number):BoardFollowupSource;
+export function ingestBoardFollowups(state:any,input:any,now?:number):{changed?:boolean;value:{ok:true;changed:boolean}};

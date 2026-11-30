@@ -291,3 +291,18 @@
 .release-state.available { color:#e9c68c; }
 .release-hint { font-size:11px; color:#a4adb5; line-height:1.5; margin:4px 0; }
 .release-status button:disabled { opacity:.45; cursor:not-allowed; }
+
+.message-images { margin:8px 0; }
+.message-images button { padding:5px 0; background:none; color:#d7bd8a; border:0; font-size:11px; cursor:pointer; }
+.message-images > div { display:flex; flex-wrap:wrap; gap:6px; }
+.message-images a { width:calc(50% - 3px); }
+.message-images img { width:100%; height:140px; object-fit:contain; border:1px solid #ffffff22; border-radius:6px; }
+.message-images small { display:block; color:#b2bec6; font-size:11px; }
+.prompt-composer.image-drag { outline:2px solid #d9c49d; background:#d9c49d16; }
+
+.jenn-reminder-drawer { border-bottom:1px solid #ffffff1c; flex-shrink:0; }
+.jenn-reminder-toggle { display:flex; align-items:center; gap:8px; width:100%; padding:12px 20px; color:#e4c7a2; background:#ffffff04; border:0; cursor:pointer; text-align:left; font-size:12px; }
+.jenn-reminder-toggle span { flex:1; }
+.jenn-reminder-content { max-height:min(360px,45dvh); overflow:auto; overscroll-behavior:contain; }
+.jenn-due-notice { position:fixed; top:80px; left:22px; z-index:22; display:flex; align-items:center; gap:9px; max-width:min(300px,85vw); padding:11px 14px; color:#f1d7a4; background:#202630ed; border:1px solid #b091574f; border-radius:11px; cursor:pointer; text-align:left; font-size:12px; box-shadow:0 10px 30px #0004; }
+.jenn-due-notice small { display:block; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#c0c9ca; margin-top:4px; }

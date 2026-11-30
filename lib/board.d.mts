@@ -1,12 +1,13 @@
+import type {BoardFollowupMeta,BoardFollowupSource} from './board-followups.mjs';
 export type BoardColor='yellow'|'peach'|'mint'|'blue'|'lavender';
 export type BoardCalendarLink={label:string;url:string};
 export type BoardCalendarMeta={eventId:string;calendarId:string;accountId:string;start:string;end:string;allDay:boolean;url?:string;links?:BoardCalendarLink[]};
-export type BoardNote={id:string;source:'manual'|'calendar';date:string;title:string;body:string;color:BoardColor;done:boolean;version:number;createdAt:string;updatedAt:string;calendar?:BoardCalendarMeta};
+export type BoardNote={id:string;source:'manual'|'calendar'|'email';date:string|null;title:string;body:string;color:BoardColor;done:boolean;version:number;createdAt:string;updatedAt:string;calendar?:BoardCalendarMeta;email?:BoardFollowupMeta};
 export type BoardNoteDraft={id:string;date:string;title:string;body:string;color:BoardColor};
 export type BoardPatch={title?:string;body?:string;color?:BoardColor;date?:string;done?:boolean};
 export type BoardUpdate={id:string;version:number;patch:BoardPatch};
 export type BoardCalendarState={status:'unconfigured'|'waiting'|'current'|'stale'|'error';observedAt:string|null;lastAttemptAt:string|null;day:string|null;rangeStart?:string|null;rangeEnd?:string|null;reason?:'unavailable'|'authentication'|'partial'};
-export type BoardResponse={version:1;day:string;timeZone:'Asia/Singapore';notes:BoardNote[];calendar:BoardCalendarState};
+export type BoardResponse={version:1;day:string;timeZone:'Asia/Singapore';notes:BoardNote[];calendar:BoardCalendarState;followups?:BoardFollowupSource};
 export type BoardScope={accountId:string;calendarId:string};
 export const BOARD_PATH:string;
 export const BOARD_COLORS:readonly BoardColor[];

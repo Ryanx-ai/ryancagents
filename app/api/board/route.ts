@@ -20,12 +20,18 @@ async function body(req:Request){const raw=await req.text();if(Buffer.byteLength
 function inputError(error:unknown){return error instanceof Error&&error.name==='OfficeStorageError'?error.message:'Enter valid note JSON within the size limit.';}
 export async function GET(req:Request){
  if(!authorized(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
- const day=new URL(req.url).searchParams.get('day')||singaporeDay();
+ const params=new URL(req.url).searchParams,day=params.get('day')||singaporeDay(),followups=params.get('followups')==='1';
  if(!validDay(day))return NextResponse.json({error:'Choose a valid Singapore date.'},{status:400,headers});
  try{
-  const now=Date.now(),result=await readBoardConditional(req.headers.get('if-none-match')||undefined,day,now),responseHeaders={...headers,ETag:result.etag};
+  const incoming=req.headers.get('if-none-match')||'',match=incoming.length<=1024?/^"followups\.([A-Za-z0-9_-]+)"$/.exec(incoming):null;
+  const validator=followups?(match?Buffer.from(match[1],'base64url').toString():undefined):match?undefined:incoming||undefined;
+  const now=Date.now(),result=await readBoardConditional(validator,day,now),etag=followups?`"followups.${Buffer.from(result.etag).toString('base64url')}"`:result.etag,responseHeaders={...headers,ETag:etag};
   if(result.notModified)return new NextResponse(null,{status:304,headers:responseHeaders});
-  return NextResponse.json(boardView(result.state,day,now),{headers:responseHeaders});
+  const view=boardView(result.state,day,now);
+  // Older open office bundles require string dates and only understand the
+  // original sources. New clients opt in; validators cannot cross that boundary.
+  if(!followups){view.notes=view.notes.filter((note:any)=>note.source!=='email');delete view.followups;}
+  return NextResponse.json(view,{headers:responseHeaders});
  }catch(error){return failure(error,'The board could not be loaded. Try refreshing shortly.');}
 }
 export async function POST(req:Request){

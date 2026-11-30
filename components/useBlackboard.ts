@@ -16,7 +16,7 @@ export function useBlackboard(session:string|null,day:string,request:Request,ope
   if(!session||active.current!==session||!day)return delay();
   const run=++sequence.current;setLoading(true);let retryAfter:string|null=null;
   try{
-   const response=await request(`/api/board?day=${encodeURIComponent(day)}`,{cache:'no-store',headers:etag.current?{'If-None-Match':etag.current}:{}});
+   const response=await request(`/api/board?followups=1&day=${encodeURIComponent(day)}`,{cache:'no-store',headers:etag.current?{'If-None-Match':etag.current}:{}});
    retryAfter=response.headers.get('retry-after');const body=response.status===304?null:await response.json();
    if(active.current!==session||activeDay.current!==day||run!==sequence.current)return delay();
    if(response.status!==304){if(!response.ok)throw new Error(body?.error||'The board could not be loaded. Try again.');if(body?.version!==1||body?.day!==day||!Array.isArray(body.notes))throw new Error('The board returned an unreadable response. Try again.');setData(body);etag.current=response.headers.get('etag')||'';}

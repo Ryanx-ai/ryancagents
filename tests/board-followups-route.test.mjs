@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {stripTypeScriptTypes} from 'node:module';
+import {randomUUID} from 'node:crypto';
+const moduleURL=source=>`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
+const helper=new URL('../lib/board.mjs',import.meta.url).href,followupHelper=new URL('../lib/board-followups.mjs',import.meta.url).href;
+test('legacy clients keep string-date board responses and independent validators while new clients see undated follow-ups',async()=>{
+ const server=moduleURL(`export const authorized=req=>req.headers.get('authorization')==='Bearer fixture';export const sameOrigin=req=>req.headers.get('origin')===new URL(req.url).origin;export const botCheckResponse=async()=>null;export const bridgeAuthorized=req=>req.headers.get('authorization')==='Bearer fixture-bridge';`);
+ const next=moduleURL('export class NextResponse extends Response{static json(value,options){return Response.json(value,options);}}');
+ const errors=moduleURL('export const storageErrorResponse=error=>Response.json({error:error.message,code:error.code},{status:error.status||503});');
+ const storage=moduleURL(`import {newBoardState,checkedBoardState} from '${helper}';export const controls={state:newBoardState(),revision:0,reads:[]};export const mutateBoardState=async fn=>{const next=structuredClone(controls.state),result=fn(next);checkedBoardState(next);controls.state=next;controls.revision++;return result.value;};export async function readBoardConditional(validator){controls.reads.push(validator);const etag='"fixture-'+controls.revision+'"';return {notModified:validator===etag,etag,state:controls.state};}`);
+ const source=stripTypeScriptTypes(await readFile(new URL('../app/api/board/route.ts',import.meta.url),'utf8')).replace("from 'next/server'",`from '${next}'`).replace("from '../../../lib/server'",`from '${server}'`).replace("from '../../../lib/storage'",`from '${errors}'`).replace("from '../../../lib/board-storage'",`from '${storage}'`).replace("from '../../../lib/board.mjs'",`from '${helper}'`);
+ const {GET,PATCH}=await import(moduleURL(source)),{controls}=await import(storage),{createBoardNote,boardView}=await import(helper),{validateFollowupSnapshot,ingestBoardFollowups}=await import(followupHelper);
+ const now=Date.now(),at=new Date(now).toISOString(),day=new Date(now+8*3600000).toISOString().slice(0,10),manual=createBoardNote(controls.state,{id:randomUUID(),date:day,title:'Fixture note',body:'',color:'yellow'},now).value.note;
+ const snapshot={schemaVersion:1,ready:true,generatedAt:at,timezone:'Asia/Singapore',scope:'Fixture projection',readOnly:true,boardDoneCancelsSource:false,tasks:[{taskId:'fixture-held',kind:'followup_email',company:'Fixture company',contactDisplay:'Fixture contact',dueAt:null,timezone:'Asia/Singapore',status:'held',reason:'No date supplied.',sourceCheckedAt:at,sourceRef:'https://mail.google.com/mail/u/0/#fixture',sourceScheduler:{automationId:null,itemKey:'fixture'},conditional:true,boardDoneCancelsSource:false}]};
+ ingestBoardFollowups(controls.state,validateFollowupSnapshot(snapshot,now),now);
+ const origin='https://office.example.test';
+ const request=(query='',options={})=>new Request(`${origin}/api/board?day=${day}${query}`,{...options,headers:{authorization:'Bearer fixture',origin,'Content-Type':'application/json',...options.headers}});
+ const old=await GET(request()),oldBody=await old.json();assert.deepEqual(oldBody.notes.map(note=>note.id),[manual.id]);assert.equal(oldBody.followups,undefined);assert.ok(oldBody.notes.every(note=>typeof note.date==='string'));
+ const fresh=await GET(request('&followups=1')),freshBody=await fresh.json();assert.equal(freshBody.notes.length,2);assert.equal(freshBody.notes.find(note=>note.source==='email').date,null);assert.equal(freshBody.followups.status,'current');assert.notEqual(fresh.headers.get('etag'),old.headers.get('etag'));
+ assert.equal((await GET(request('&followups=1',{headers:{'If-None-Match':fresh.headers.get('etag')}}))).status,304);
+ assert.equal((await GET(request('',{headers:{'If-None-Match':old.headers.get('etag')}}))).status,304);
+ assert.equal((await GET(request('&followups=1',{headers:{'If-None-Match':old.headers.get('etag')}}))).status,200);
+ assert.equal((await GET(request('',{headers:{'If-None-Match':fresh.headers.get('etag')}}))).status,200);
+ const changed=await PATCH(request('',{method:'PATCH',body:JSON.stringify({id:manual.id,version:1,patch:{title:'Updated legacy note'}})}));assert.equal(changed.status,200);const receipt=await changed.json();assert.deepEqual(Object.keys(receipt),['note']);assert.equal(receipt.note.source,'manual');assert.equal(receipt.note.date,day);assert.equal(controls.state.followups.notes.length,1);
+ const email=boardView(controls.state,day,now).notes.find(note=>note.source==='email'),ack=await PATCH(request('&followups=1',{method:'PATCH',body:JSON.stringify({id:email.id,version:email.version,patch:{done:true}})}));assert.equal(ack.status,200);const ackBody=await ack.json();assert.equal(ackBody.note.date,null);assert.equal(ackBody.note.done,true);assert.equal(ackBody.note.email.state,'held');
+ // Execute the actual ingest route using the same in-memory board boundary.
+ const publication=stripTypeScriptTypes(await readFile(new URL('../app/api/board/followups/route.ts',import.meta.url),'utf8')).replace("from 'next/server'",`from '${next}'`).replace("from '../../../../lib/server'",`from '${server}'`).replace("from '../../../../lib/storage'",`from '${errors}'`).replace("from '../../../../lib/board-storage'",`from '${storage}'`).replace("from '../../../../lib/board-followups.mjs'",`from '${followupHelper}'`);
+ const {PUT}=await import(moduleURL(publication));const publish=(body,token='fixture-bridge')=>new Request(`${origin}/api/board/followups`,{method:'PUT',headers:{authorization:`Bearer ${token}`},body:JSON.stringify(body)});
+ assert.equal((await PUT(publish(snapshot,'fixture'))).status,401);assert.equal((await PUT(publish({...snapshot,ready:false}))).status,400);assert.equal(controls.state.followups.notes[0].done,true);
+ assert.equal((await PUT(publish(snapshot))).status,200);assert.equal(controls.state.followups.notes[0].done,true);
+});

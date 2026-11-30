@@ -6,6 +6,7 @@ import {ARCHIVE_RENDER_BATCH,archiveRenderWindow,chatHistoryViews,readPromptVisi
 import {normalizeMessageText} from '../lib/message-content.mjs';
 import {bulkReviewTargets,type BulkReviewState} from '../lib/bulk-review.mjs';
 import MessageContent from './MessageContent';
+import MessageImages from './MessageImages';
 import styles from './ChatHistory.module.css';
 
 const statuses:Record<string,string>={planning:'Planning',pending:'Queued for Mac',queued:'Queued in Codex',delivered:'Delivered',replied:'Replied',uncertain:'Check Codex before retrying',failed:'Failed',expired:'Expired'};
@@ -27,8 +28,8 @@ const OutputCard=memo(function OutputCard({entry,name,pending,reviewReady,onDone
  </article>;
 });
 
-type Props={agent:{id:AgentId;name:string};state:AgentState;states:AgentState[];messages:ChatMessage[];history:ChatOutput[];completions:ChatCompletion[];expired:Record<string,boolean>;pending:Record<string,boolean>;loading:boolean;error:string;reviewReady:boolean;online:boolean;focusId?:string|null;bulkState?:BulkReviewState;onDone:(id:AgentId,at:string)=>void;onArchiveDone:(id:AgentId,ids:string[])=>void;onRetry:()=>unknown};
-export default memo(function ChatHistory({agent,state,states,messages,history,completions,expired,pending,loading,error,reviewReady,online,focusId,bulkState,onDone,onArchiveDone,onRetry}:Props){
+type Props={request?:(url:string,init?:RequestInit)=>Promise<Response>;agent:{id:AgentId;name:string};state:AgentState;states:AgentState[];messages:ChatMessage[];history:ChatOutput[];completions:ChatCompletion[];expired:Record<string,boolean>;pending:Record<string,boolean>;loading:boolean;error:string;reviewReady:boolean;online:boolean;focusId?:string|null;bulkState?:BulkReviewState;onDone:(id:AgentId,at:string)=>void;onArchiveDone:(id:AgentId,ids:string[])=>void;onRetry:()=>unknown};
+export default memo(function ChatHistory({agent,state,states,messages,history,completions,expired,pending,loading,error,reviewReady,online,focusId,bulkState,onDone,onArchiveDone,onRetry,request}:Props){
  const views=useMemo(()=>chatHistoryViews(agent.id,messages,history,completions,states,expired),[agent.id,messages,history,completions,states,expired]);
  const [view,setView]=useState<'recent'|'archive'>('recent');
  const [archiveCount,setArchiveCount]=useState<number>(ARCHIVE_RENDER_BATCH);
@@ -97,7 +98,7 @@ export default memo(function ChatHistory({agent,state,states,messages,history,co
      {(index===0||day(entries[index-1].at)!==day(entry.at))&&<div className={styles.date}>{day(entry.at)}</div>}
      {entry.kind==='prompt'?<article className={`${styles.prompt} ${mode==='hidden'?styles.hidden:''}`} aria-label={`Your prompt, ${clock(entry.at)}`}>
       <header><strong>You</strong><time dateTime={entry.at}>{clock(entry.at)}</time></header>
-      {mode!=='hidden'&&<p className={mode==='collapsed'?styles.preview:undefined}>{entry.text}</p>}
+      {mode!=='hidden'&&<p className={mode==='collapsed'?styles.preview:undefined}>{entry.text}</p>}{mode!=='hidden'&&entry.attachments?.length&&request?<MessageImages images={entry.attachments} request={request}/>:null}
       <footer><span>{statuses[entry.status||'']||'Status unavailable'}</span><div>{mode==='hidden'?<button type="button" onClick={()=>changePrompt(entry.messageId!,'expanded')} aria-expanded={false}><Eye size={13} aria-hidden="true"/>Show prompt</button>:<><button type="button" onClick={()=>changePrompt(entry.messageId!,mode==='collapsed'?'expanded':'collapsed')} aria-expanded={mode==='expanded'}>{mode==='collapsed'?<ChevronDown size={13} aria-hidden="true"/>:<ChevronUp size={13} aria-hidden="true"/>}{mode==='collapsed'?'Expand':'Collapse'}</button><button type="button" onClick={()=>changePrompt(entry.messageId!,'hidden')}><EyeOff size={13} aria-hidden="true"/>Hide</button></>}</div></footer>
      </article>:<OutputCard entry={entry} name={agent.name} pending={!!pending[entry.completionId||'']} reviewReady={reviewReady} onDone={onDone}/>}
     </div>;

@@ -13,7 +13,7 @@ const commentary=(at,text,phase='commentary')=>({type:'response_item',timestamp:
 async function bridgeFixture(t,logs){
  const directory=await mkdtemp(path.join(tmpdir(),'progress-bridge-'));t.after(()=>rm(directory,{recursive:true,force:true}));
  for(const subdir of ['lib','scripts','.local'])await mkdir(path.join(directory,subdir));
- for(const name of ['scripts/bridge.mjs','scripts/completion-archive.mjs','scripts/prompt-relay.mjs','scripts/manager.mjs','scripts/backoff.mjs','lib/completions.mjs','lib/telemetry.mjs','lib/game-state.mjs','lib/message-content.mjs','lib/progress.mjs'])await copyFile(new URL(`../${name}`,import.meta.url),path.join(directory,name));
+ for(const name of ['scripts/bridge.mjs','scripts/completion-archive.mjs','scripts/prompt-relay.mjs','scripts/image-attachments.mjs','scripts/manager.mjs','scripts/backoff.mjs','lib/completions.mjs','lib/telemetry.mjs','lib/game-state.mjs','lib/image-attachments.mjs','lib/image-validation.mjs','lib/message-content.mjs','lib/progress.mjs'])await copyFile(new URL(`../${name}`,import.meta.url),path.join(directory,name));
  const agents=[];for(const id of IDS){const file=path.join(directory,`${id}.jsonl`);await writeFile(file,(logs[id]||[]).map(record=>JSON.stringify(record)).join('\n')+'\n');agents.push({id,file});}
  const config=path.join(directory,'.local/bridge.json');await writeFile(config,JSON.stringify({url:'https://fixture.invalid',bridgeKey:'fixture-only',agents}));
  const {stdout}=await run(process.execPath,[path.join(directory,'scripts/bridge.mjs'),'--dry-run'],{env:{...process.env,OFFICE_BRIDGE_CONFIG:config},timeout:10000});

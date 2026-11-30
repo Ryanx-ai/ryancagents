@@ -4,8 +4,12 @@ import { initBotId } from 'botid/client/core';
 // Keep the level in sync with the server checks. Basic is the free tier.
 initBotId({
   protect: [
+    { path: '/api/reminders', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
+    { path: '/api/reminders', method: 'PATCH', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/session', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/messages', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
+    { path: '/api/attachments', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
+    { path: '/api/attachments', method: 'DELETE', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/studio', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/review', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/board', method: 'POST', advancedOptions: { checkLevel: 'basic' } },

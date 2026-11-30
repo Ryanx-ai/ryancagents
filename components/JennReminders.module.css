@@ -1,0 +1,45 @@
+/* The drawer shares a bounded chat window with history and the composer.
+   One shrinking scroll surface keeps every reminder action inside that window. */
+:global(.jenn-reminder-drawer):has(.panel) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 42px; max-height: 46%; overflow: hidden; }
+:global(.jenn-reminder-drawer):has(.panel) > :global(.jenn-reminder-toggle) { flex: 0 0 auto; }
+:global(.jenn-reminder-content):has(> .panel) { flex: 1 1 auto; min-height: 0; max-height: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
+:global(.jenn-reminder-drawer):has(.panel) + div { min-height: 48px; }
+.panel { box-sizing: border-box; min-width: 0; padding: 15px 16px; color: #dde7e8; border-bottom: 1px solid #d1e8eb24; background: #d4e5ec06; }
+.panel header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.panel h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; font-weight: 500; }
+.panel h3 > span { color: #9db4ba; font-size: 11px; }
+.panel header > button { display: grid; place-items: center; min-width: 32px; min-height: 32px; border-radius: 6px; color: #bdd4d9; }
+.panel button:hover:not(:disabled) { background: #d3e7ec16; }
+.panel button:disabled { opacity: .45; cursor: default; }
+.panel :is(button,input,textarea):focus-visible { outline: 2px solid #d9c49d; outline-offset: 3px; }
+.scope { margin: 7px 0 12px; font-size: 10px; line-height: 1.6; color: #9fb6bd; }
+.panel label { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 10px; color: #bcd1d6; }
+.panel textarea,.panel input { box-sizing: border-box; min-width: 0; width: 100%; padding: 9px; border: 1px solid #bbd4df36; border-radius: 7px; background: #0d24343b; color: #edf3f1; font: inherit; font-size: 12px; color-scheme: dark; }
+.panel textarea { resize: vertical; max-height: 140px; }
+.panel textarea::placeholder { color: #8ea8b4; }
+.formRow { display: flex; align-items: end; gap: 9px; margin-top: 9px; }
+.formRow label { flex: 1; }
+.dateTime { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); flex: 1; min-width: 0; gap: 8px; }
+.dateTime input { min-height: 37px; font-variant-numeric: tabular-nums; }
+.save { display: flex; align-items: center; justify-content: center; gap: 5px; flex-shrink: 0; min-height: 37px; padding: 8px 10px; border: 1px solid #c9d7c855; border-radius: 7px; color: #d6e7d2; background: #b5d4af12; font-size: 11px; }
+.feedback { margin: 10px 0; font-size: 11px; color: #dfcfaa; line-height: 1.5; }
+.empty { margin: 14px 0; font-size: 11px; color: #a3b9c1; }
+.list { margin: 12px 0 0; padding: 0; list-style: none; }
+.list li { padding: 11px 10px; border: 1px solid #c4dce521; border-radius: 7px; background: #d4e3e907; }
+.list li + li { margin-top: 7px; }
+.list li.due { border-color: #e6c48f65; background: #cbaa6611; }
+.rowHeading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 8px; color: #a9c0c5; font-size: 9px; }
+.rowHeading > span { display: flex; align-items: center; gap: 3px; }
+.due .rowHeading > span { color: #e9cea0; }
+.list p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 1.55; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions button { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 5px 8px; border: 1px solid #bcd4da35; border-radius: 5px; font-size: 10px; color: #c4d7d5; }
+.history { margin-top: 12px; }
+.history > button { display: flex; align-items: center; gap: 7px; min-height: 32px; color: #b7cacc; font-size: 11px; }
+.history > button[aria-expanded='true'] svg { transform: rotate(180deg); }
+.retention { display: block; margin-top: 12px; color: #91aab3; font-size: 9px; line-height: 1.6; }
+.spin { animation: reminderSpin 1s linear infinite; }
+@keyframes reminderSpin { to { transform: rotate(360deg); } }
+@media (max-width: 420px) { .panel { padding: 13px 12px; }.formRow { flex-direction: column; align-items: stretch; }.formRow label { flex: auto; }.dateTime { flex: auto; }.save { align-self: end; min-width: 125px; } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+@media (forced-colors: active) { .list li,.panel textarea,.panel input,.save,.actions button { border-color: CanvasText; }.list li.due { border-color: Highlight; } }

@@ -86,7 +86,7 @@ async function tick(force=false){
  if(!agents.some(a=>a.id==='manager'))agents.push(relay.managerState());
  const events=[...history.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,100);
  history.clear();events.forEach(e=>history.set(e.id,e));
- const snapshot=validateSnapshot({version:1,observedAt:new Date().toISOString(),agents,events});
+ const snapshot=validateSnapshot({version:1,observedAt:new Date().toISOString(),agents,events,capabilities:{imageAttachments:1}});
  if(process.argv.includes('--dry-run')){console.log(JSON.stringify(snapshot,null,2));return;}
  if(Object.values(relay.entries).some(e=>e.dirty))await relay.save();
  const fingerprint=JSON.stringify({agents,events});

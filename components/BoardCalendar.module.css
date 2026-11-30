@@ -18,6 +18,8 @@
 .month td button[aria-pressed='true'] { background: #e7c58e; border-color: #f1d5a3; color: #293c40; }
 .month i { display: block; width: 3px; height: 3px; border-radius: 50%; background: transparent; }
 .month i.hasMeetings { background: #e2c58f; }
+.month i.hasEmails { background: #e9a99e; }
+.month i.hasBoth { width: 7px; background: linear-gradient(90deg,#e2c58f 50%,#e9a99e 50%); }
 .month [aria-pressed='true'] i.hasMeetings { background: #324c4c; }
 .upcomingButton { display: block; width: 100%; margin-top: 13px; min-height: 37px; padding: 8px; border: 1px solid #c4ba993d; border-radius: 5px; color: #c5cec7; font-size: 11px; }
 .upcomingButton[aria-pressed='true'], .upcomingButton:hover:not(:disabled) { color: #efd5a7; border-color: #d3b98070; background: #dac3930a; }
@@ -34,6 +36,16 @@
 .syncWarning { padding: 11px 12px; margin: 16px 0 0; border-left: 2px solid #b99a63; background: #e2bd7a0a; color: #cfbd9b; font-size: 11px; line-height: 1.6; }
 .groups { padding-bottom: 12px; }
 .dayHeading { margin: 22px 0 7px; font-size: 12px; color: #dec69d; font-weight: 500; line-height: 1.5; }
+.dayHeading small { display: block; margin-top: 5px; color: #aaafb0; font-size: 9px; font-weight: 400; }
+.emailSync { margin: 12px 0 3px; color: #bcb0aa; font-size: 9px; line-height: 1.6; }
+.staleEmail { color: #e4b28d; }
+.emailMeeting { border-left: 2px solid #d79e8d55; padding-left: 7px; }
+.emailMeeting .meetingTime i { background: #e2a294; }
+.meetingText .mailType { display: flex; align-items: center; gap: 5px; margin: 0 0 4px; color: #deb7ac; font-size: 9px; }
+.undated { margin-top: 20px; padding-top: 1px; border-top: 1px dashed #dcae9d44; }
+.undated h4 { display: flex; align-items: center; gap: 6px; color: #d6b0a5; }
+.undated > p { color: #a4b3b8; font-size: 10px; line-height: 1.6; }
+.undated ol { list-style: none; padding: 0; margin: 0; }
 .groups ol { list-style: none; padding: 0; margin: 0; }
 .groups li + li { border-top: 1px solid #c2d5d215; }
 .meeting { display: grid; grid-template-columns: 77px minmax(0, 1fr) 15px; align-items: start; gap: 12px; text-align: left; width: 100%; padding: 16px 9px 17px 0; color: #d9e0d5; border-radius: 6px; }
@@ -53,6 +65,17 @@
 .empty button, .unavailable button { min-height: 38px; margin-top: 17px; padding: 8px 15px; border: 1px solid #b4c9c044; border-radius: 5px; color: #d8d7bf; font-size: 12px; }
 .spin { animation: calendarSpin 1s linear infinite; }
 @keyframes calendarSpin { to { transform: rotate(360deg); } }
+@media (max-height: 780px) {
+ @container board-calendar (min-width: 651px) {
+  .monthCard { padding: 10px; }
+  .monthHeader { margin-bottom: 6px; }
+  .month th { padding-bottom: 5px; }
+  .month td button { height: 28px; gap: 3px; }
+  .upcomingButton { margin-top: 7px; min-height: 32px; padding: 6px; }
+  .scope { margin-top: 8px; font-size: 9px; line-height: 1.45; }
+  .scope small { display: inline; margin-left: 6px; }
+ }
+}
 @container board-calendar (max-width: 650px) {
  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; height: auto; gap: 24px; }
  .monthCard { width: min(100%, 320px); max-height: none; overflow: visible; justify-self: center; padding-inline: 20px; }

@@ -4,6 +4,7 @@ import {readJSON,readOfficeStateConditional,enqueueOfficeMessage,recordOfficeRec
 import {commandInput} from '../../../lib/game-state.mjs';
 import {officeCompletions,OFFICE_RETENTION} from '../../../lib/office-store.mjs';
 import {reviewWatermarks} from '../../../lib/completions.mjs';
+import {imageBridgeReady,attachmentDeliveryAllowed,ImageAttachmentError} from '../../../lib/image-attachments.mjs';
 const headers={'Cache-Control':'private, no-store'};
 export const dynamic='force-dynamic';
 export async function GET(req:Request) {
@@ -13,25 +14,28 @@ export async function GET(req:Request) {
   const responseHeaders={...headers,ETag:result.etag};
   if(result.notModified)return new NextResponse(null,{status:304,headers:responseHeaders});
   const state=result.state;const params=new URL(req.url).searchParams;
+  const imageCapability=req.headers.get('x-office-capabilities');
   if(bridge&&params.get('queue')==='1'){
-   if(params.get('recover')!=='1'&&params.get('revision')===state.queueRevision)return NextResponse.json({revision:state.queueRevision,unchanged:true},{headers:responseHeaders});
+   const retainedImageMessages=state.messages.filter(m=>m.attachments?.length).map(m=>m.id);
+   if(params.get('recover')!=='1'&&params.get('revision')===state.queueRevision)return NextResponse.json({revision:state.queueRevision,unchanged:true,retainedImageMessages},{headers:responseHeaders});
    // Queue membership and revision commit together. Recovery is this same known
    // object read, never a LIST scan, even after a lost response or bridge restart.
-   return NextResponse.json({revision:state.queueRevision,messages:state.messages.filter(m=>m.status==='pending')},{headers:responseHeaders});
+   return NextResponse.json({revision:state.queueRevision,messages:state.messages.filter(m=>m.status==='pending'&&attachmentDeliveryAllowed(m,imageCapability)),retainedImageMessages},{headers:responseHeaders});
   }
   const messages=[...state.messages].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
-  return NextResponse.json({messages:bridge?messages.filter(m=>!['replied','failed','uncertain','expired'].includes(m.status)):messages,...(!bridge?{completions:officeCompletions(state),expired:state.expired||{},retention:OFFICE_RETENTION,completed:state.completed,reviewed:reviewWatermarks({},state.completed)}:{})},{headers:responseHeaders});
+  return NextResponse.json({messages:bridge?messages.filter(m=>!['replied','failed','uncertain','expired'].includes(m.status)&&attachmentDeliveryAllowed(m,imageCapability)):messages,...(!bridge?{completions:officeCompletions(state),expired:state.expired||{},retention:OFFICE_RETENTION,completed:state.completed,reviewed:reviewWatermarks({},state.completed)}:{})},{headers:responseHeaders});
  }catch(error){return storageErrorResponse(error,'Messages unavailable. Retrying shortly.');}
 }
 export async function POST(req:Request) {
  const bridge=bridgeAuthorized(req);
  if(!bridge&&(!await authorized(req)||!sameOrigin(req)))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
  if(!bridge){const denied=await botCheckResponse();if(denied)return denied;}
- let input,body;try{body=await req.json();input=commandInput(body);}catch{return NextResponse.json({error:'Enter a message (up to 4,000 characters).'},{status:400,headers});}
+ let input,body;try{body=await req.json();input=commandInput(body);}catch(error){return NextResponse.json({error:error instanceof Error&&error.name==='OfficeStorageError'?error.message:'Enter a message (up to 4,000 characters).'},{status:400,headers});}
  const today=new Date().toISOString().slice(0,10).replaceAll('-','');if(!input.id.startsWith(today+'-'))return NextResponse.json({error:'Refresh and try again.'},{status:400,headers});
  if(bridge&&(typeof body.parentId!=='string'||!/^\d{8}-[a-f0-9-]{36}$/.test(body.parentId)||input.agentId==='manager'))return NextResponse.json({error:'Invalid assignment'},{status:400,headers});
  try{
   const snapshot=await readJSON('office/snapshot.json');
+  if(input.attachments?.length&&!imageBridgeReady(snapshot))throw new ImageAttachmentError('IMAGE_BRIDGE_REQUIRED','The Mac image bridge is not ready. Open the updated bridge, then retry this same request.',503);
   const bridgeReady=Boolean(snapshot&&Date.now()-Date.parse(snapshot.observedAt)<=150000);
   const result=await enqueueOfficeMessage({...input,createdAt:new Date().toISOString(),status:'pending',...(bridge?{parentId:body.parentId}:{})},bridge,bridgeReady);
   return NextResponse.json(result.message,{status:result.created?201:200,headers});

@@ -1,8 +1,9 @@
+import type {ImageAttachment} from './image-attachments.mjs';
 import type {AgentId,AgentState} from './model';
-export type ChatMessage={id:string;agentId:AgentId;prompt:string;status:string;reply?:string;createdAt:string;completionAt?:string;repliedAt?:string;deliveredAt?:string;queuedAt?:string;pickedUpAt?:string};
+export type ChatMessage={id:string;agentId:AgentId;prompt:string;status:string;attachments?:ImageAttachment[];reply?:string;createdAt:string;completionAt?:string;repliedAt?:string;deliveredAt?:string;queuedAt?:string;pickedUpAt?:string};
 export type ChatOutput={id:string;agentId:AgentId;at:string;title:string;result:string;kind:'completed'|'waiting';messageId?:string};
 export type ChatCompletion={id:string;agentId:AgentId;completedAt:string;title:string;result?:string|null;current:boolean;done:boolean;kind?:'completed'|'waiting'};
-export type ChatEntry={id:string;agentId:AgentId;kind:'prompt'|'output';at:string;text:string;messageId?:string;status?:string;outputKind?:'completed'|'waiting'|'reply';title?:string;completionId?:string;completedAt?:string;done?:boolean};
+export type ChatEntry={id:string;agentId:AgentId;kind:'prompt'|'output';at:string;text:string;attachments?:ImageAttachment[];messageId?:string;status?:string;outputKind?:'completed'|'waiting'|'reply';title?:string;completionId?:string;completedAt?:string;done?:boolean};
 export type PromptVisibility='expanded'|'collapsed'|'hidden';
 type Storage=Pick<globalThis.Storage,'getItem'|'setItem'>;
 export const PROMPT_VISIBILITY_KEY:string;
