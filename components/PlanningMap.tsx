@@ -14,9 +14,9 @@ const services:Record<AgentId,IntegrationName[][]>={
  outreach:[['contacts','sheets'],['gmail'],['gmail','sheets']],
  contacts:[['contacts'],['sheets'],['sheets']],
  manager:[['codex'],['codex'],['codex']],
- designer:[['codex'],['codex'],['codex']],
+ designer:[['codex'],['github'],['vercel']],
  proposal:[['codex'],['studio'],['studio']],
- jenn:[['codex'],['codex'],['codex']],
+ jenn:[['codex'],['github'],['vercel']],
 };
 const Actions=createContext<{open:(id:AgentId)=>void}|null>(null);
 function AgentNode({id,data,selected}:NodeProps<Node<FlowData>>){

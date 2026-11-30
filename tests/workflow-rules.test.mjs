@@ -73,8 +73,8 @@ test('Manager rules cover all six existing destinations without replacing status
  covers('manager','manager-review-boundary',['manager-review'],'review');
 });
 
-test('Jenn rules distinguish preparation, private data, collaboration, release and conversational wellness',()=>{
- covers('jenn','jenn-priming-scope',['jenn-trigger','jenn-scope','jenn-readiness'],'scope');
+test('Jenn rules distinguish current project authority, private data, collaboration, release and conversational wellness',()=>{
+ covers('jenn','jenn-project-scope',['jenn-trigger','jenn-scope','jenn-readiness','jenn-build'],'scope');
  covers('jenn','jenn-business-model',['jenn-readiness','jenn-check'],'check');
  covers('jenn','jenn-private-boundary',['jenn-scope','jenn-check','jenn-approval'],'scope');
  const collaborators=workflowCatalog.jenn.stages.filter(stage=>stage.targetAgent).map(stage=>stage.id);
@@ -85,4 +85,13 @@ test('Jenn rules distinguish preparation, private data, collaboration, release a
  covers('designer','designer-jenn-handoff',['designer-jenn'],'scope');
  const covered=new Set(workflowRules.jenn.flatMap(item=>item.stageIds));
  assert.deepEqual([...covered].sort(),workflowCatalog.jenn.stages.map(stage=>stage.id).sort(),'every Jenn preparation or handoff stage has a documented boundary');
+});
+
+test('both publishing workflows cover GitHub revision and Vercel verification rules separately from authority',()=>{
+ for(const agent of ['designer','jenn']){
+  covers(agent,`${agent}-github-revision`,[`${agent}-check`,`${agent}-github`],'check');
+  covers(agent,`${agent}-vercel-verification`,[`${agent}-vercel`,`${agent}-output`,`${agent}-review`],'check');
+ }
+ covers('designer','designer-publish-authority',['designer-github','designer-vercel','designer-output'],'scope');
+ covers('jenn','jenn-release-approval',['jenn-approval','jenn-github','jenn-vercel','jenn-output','jenn-review'],'review');
 });

@@ -57,7 +57,7 @@ test('Proposal and Designer preserve review, explicit export, validation and ref
  assert.ok(proposal.routes.some(route=>route.target==='proposal-output'&&route.label==='Export requested'));
  assert.ok(proposal.routes.some(route=>route.source==='proposal-review'&&route.target==='proposal-template'));
  assert.equal(reaches(designer,'designer-trigger','designer-output',['designer-check']),false);
- assert.ok(designer.routes.some(route=>route.target==='designer-output'&&route.label==='Authorized publish'));
+ assert.ok(designer.routes.some(route=>route.target==='designer-github'&&route.label==='Authorized publish'));
  assert.ok(designer.routes.some(route=>route.source==='designer-review'&&route.target==='designer-build'));
  assert.ok(reaches(designer,'designer-check','designer-review',['designer-output']),'reviewable handoff does not require deployment');
 });
@@ -70,9 +70,9 @@ test('only internal agent routes can move, strictly while online and working wit
  }
 });
 
-test('Jenn preparation retains scope, evidence and manual release gates while wellness stays independent',()=>{
+test('Jenn demo retains scope, implementation, evidence and release gates while wellness stays independent',()=>{
  const graph=workflowGraphs.jenn,stages=workflowCatalog.jenn.stages;
- for(const gate of ['jenn-scope','jenn-readiness','jenn-check','jenn-approval']){
+ for(const gate of ['jenn-scope','jenn-readiness','jenn-build','jenn-check','jenn-approval','jenn-github','jenn-vercel']){
   assert.equal(reaches(graph,'jenn-trigger','jenn-output',[gate]),false,`Jenn handoff must pass ${gate}`);
  }
  assert.equal(stages.find(stage=>stage.id==='jenn-approval').capability,'manual');
@@ -89,4 +89,33 @@ test('Jenn preparation retains scope, evidence and manual release gates while we
  assert.equal(designer.targetAgent,'jenn');
  assert.ok(workflowGraphs.designer.routes.some(route=>route.target===designer.id&&route.kind==='handoff'));
  assert.deepEqual(workflowOutgoing(workflowGraphs.designer,designer.id),[],'Jenn handoff cannot bypass Designer publish checks');
+});
+
+test('Designer and Jenn publishing paths retain revision, deployment, verification and failure recovery gates',()=>{
+ for(const agent of ['designer','jenn']){
+  const graph=workflowGraphs[agent],stages=workflowCatalog[agent].stages;
+  const id=suffix=>`${agent}-${suffix}`;
+  assert.equal(stages.find(stage=>stage.id===id('github')).connector,'github');
+  assert.equal(stages.find(stage=>stage.id===id('vercel')).connector,'vercel');
+  assert.equal(stages.find(stage=>stage.id===id('output')).connector,'vercel');
+  for(const gate of ['check','github','vercel'])assert.equal(reaches(graph,id('trigger'),id('output'),[id(gate)]),false,`${agent} verification must follow ${gate}`);
+  assert.ok(graph.routes.some(route=>route.source===id('output')&&route.target===id('review')&&route.kind==='review'),'verified result has a human review route');
+  for(const stage of ['github','vercel','output']){
+   const failures=workflowOutgoing(graph,id(stage)).filter(route=>route.kind==='hold');
+   assert.ok(failures.length>0,`${agent} ${stage} has an issue route`);
+   assert.ok(failures.every(route=>route.target===id('check')),'issues return to checks rather than fabricated success');
+   assert.ok(graph.routes.some(route=>route.source===id('check')&&route.target===id('build')),'observed issues can return to fixes');
+  }
+  assert.ok(workflowOutgoing(graph,id('vercel')).every(route=>route.target!==id('review')),'deployment status alone cannot reach the verified-result review route');
+ }
+});
+
+test('workflow project links point to the scoped GitHub repositories and Vercel projects',()=>{
+ const expected={designer:{github:'https://github.com/Ryanx-ai/ryancagents',vercel:'https://vercel.com/pangea6/ryancagents'},jenn:{github:'https://github.com/Ryanx-ai/pangeaagents',vercel:'https://vercel.com/pangea6/pangea-agents'}};
+ for(const [agent,links] of Object.entries(expected))for(const [connector,href] of Object.entries(links)){
+  const link=workflowCatalog[agent].toolLinks[connector];
+  assert.equal(link.href,href);assert.ok(link.scope.trim());
+  const url=new URL(link.href);assert.equal(url.protocol,'https:');assert.equal(url.username+url.password,'');
+  assert.ok(workflowCatalog[agent].stages.some(stage=>stage.connector===connector));
+ }
 });
