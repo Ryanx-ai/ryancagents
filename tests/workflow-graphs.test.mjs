@@ -6,7 +6,8 @@ import {workflowGraphs,workflowOutgoing,workflowRouteMoves} from '../lib/workflo
 function reaches(graph,start,target,without=[]){
  const seen=new Set(without),queue=[start];while(queue.length){const id=queue.shift();if(seen.has(id))continue;if(id===target)return true;seen.add(id);queue.push(...workflowOutgoing(graph,id).map(route=>route.target));}return false;
 }
-test('all six documented graphs cover every stage with finite explicit positions and valid ports',()=>{
+test('all seven documented graphs cover every stage with finite explicit positions and valid ports',()=>{
+ assert.equal(Object.keys(workflowCatalog).length,7);
  assert.deepEqual(Object.keys(workflowGraphs).sort(),Object.keys(workflowCatalog).sort());
  const globalIds=new Set();
  for(const [id,graph] of Object.entries(workflowGraphs)){
@@ -18,10 +19,10 @@ test('all six documented graphs cover every stage with finite explicit positions
   assert.ok(stages.every(stage=>graph.routes.some(route=>route.source===stage.id||route.target===stage.id)),`${id} has no disconnected documentation cards`);
  }
 });
-test('Manager exposes five eligible worker workflows, direct status reply and non-blocking queued handoff',()=>{
+test('Manager exposes six eligible worker workflows, direct status reply and non-blocking queued handoff',()=>{
  const graph=workflowGraphs.manager,stages=workflowCatalog.manager.stages;
  const workers=stages.filter(stage=>stage.targetAgent);
- assert.deepEqual(workers.map(stage=>stage.targetAgent).sort(),['contacts','designer','outreach','proposal','scheduler']);
+ assert.deepEqual(workers.map(stage=>stage.targetAgent).sort(),['contacts','designer','jenn','outreach','proposal','scheduler']);
  for(const worker of workers){assert.ok(graph.routes.some(route=>route.source==='manager-delegate'&&route.target===worker.id&&route.kind==='handoff'));assert.ok(graph.routes.some(route=>route.source===worker.id&&route.target==='manager-reports'&&route.kind==='context'));}
  assert.ok(graph.routes.some(route=>route.source==='manager-context'&&route.target==='manager-output'&&route.label==='Status only'));
  assert.ok(reaches(graph,'manager-delegate','manager-output',workers.map(stage=>stage.id)),'queued handoff does not wait for worker completion');
@@ -67,4 +68,25 @@ test('only internal agent routes can move, strictly while online and working wit
   assert.equal(workflowRouteMoves(route.kind,true,'working',true),false);
   assert.equal(workflowRouteMoves(route.kind,true,'working',false),!['handoff','context','projection'].includes(route.kind));
  }
+});
+
+test('Jenn preparation retains scope, evidence and manual release gates while wellness stays independent',()=>{
+ const graph=workflowGraphs.jenn,stages=workflowCatalog.jenn.stages;
+ for(const gate of ['jenn-scope','jenn-readiness','jenn-check','jenn-approval']){
+  assert.equal(reaches(graph,'jenn-trigger','jenn-output',[gate]),false,`Jenn handoff must pass ${gate}`);
+ }
+ assert.equal(stages.find(stage=>stage.id==='jenn-approval').capability,'manual');
+ assert.ok(reaches(graph,'jenn-trigger','jenn-output'));
+ assert.ok(reaches(graph,'jenn-scope','jenn-wellness',['jenn-readiness','jenn-approval']));
+ assert.deepEqual(workflowOutgoing(graph,'jenn-wellness'),[],'a wellness nudge cannot start release work');
+ assert.deepEqual(stages.filter(stage=>stage.targetAgent).map(stage=>stage.targetAgent).sort(),['designer','manager']);
+ for(const worker of stages.filter(stage=>stage.targetAgent)){
+  assert.ok(graph.routes.some(route=>route.target===worker.id&&route.kind==='handoff'));
+  assert.ok(workflowOutgoing(graph,worker.id).every(route=>route.kind==='context'),'collaboration reports do not imply live transfers');
+ }
+ assert.ok(reaches(graph,'jenn-readiness','jenn-check',['jenn-designer','jenn-manager']),'review does not require an invented wait-for-all');
+ const designer=workflowCatalog.designer.stages.find(stage=>stage.id==='designer-jenn');
+ assert.equal(designer.targetAgent,'jenn');
+ assert.ok(workflowGraphs.designer.routes.some(route=>route.target===designer.id&&route.kind==='handoff'));
+ assert.deepEqual(workflowOutgoing(workflowGraphs.designer,designer.id),[],'Jenn handoff cannot bypass Designer publish checks');
 });

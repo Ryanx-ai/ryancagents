@@ -48,19 +48,21 @@ Saved diagrams are never replaced automatically. The AI example button appends a
 
 ## Real-agent route meanings
 
-The six guides now use explicit positions and typed routes from [`lib/workflow-graphs.ts`](../lib/workflow-graphs.ts), with stage details and evidence in [`lib/workflow-catalog.ts`](../lib/workflow-catalog.ts). These are explanatory maps of existing behavior, not executable workflows. Opening a Ryan card navigates to that worker's guide; it does not dispatch an assignment. Desktop connections and mobile route lists describe the same topology.
+The seven guides now use explicit positions and typed routes from [`lib/workflow-graphs.ts`](../lib/workflow-graphs.ts), with stage details and evidence in [`lib/workflow-catalog.ts`](../lib/workflow-catalog.ts). These are explanatory maps of existing behavior, not executable workflows. Opening a Ryan card navigates to that worker's guide; it does not dispatch an assignment. Desktop connections and mobile route lists describe the same topology.
 
-Manager connects to all five existing workers as eligible destinations for requested work. Status questions can return directly, and a queued handoff can be reported before workers finish. Static reported-result links mean available context, not a wait-for-all collector or automatic dependency scheduler. The three-assignment limit belongs to the unmapped Manager fallback, not a new rule for the persistent Manager chat.
+Manager connects to all six existing workers as eligible destinations for requested work. Status questions can return directly, and a queued handoff can be reported before workers finish. Static reported-result links mean available context, not a wait-for-all collector or automatic dependency scheduler. The three-assignment limit belongs to the unmapped Manager fallback, not a new rule for the persistent Manager chat.
 
 Inbox branches among scheduling, opt-outs and unresolved meeting changes. Selected-meeting RSVP reminders retain their separate authorization and eligibility checks. Calendar-to-Blackboard is an independent read-only projection; acknowledging a board note does not change Calendar or resolve Scheduler attention. Network's reviewed/held research handoff does not release rejected rows. Outreach separately depicts the newer standing eligible-prospect cycle and its single unanswered follow-up after five Monday–Friday business days, alongside specifically released audiences. Both entry paths pass provider, shared-lease and fresh eligibility checks. A retained hold is not a resend instruction.
 
 Proposal retains the review/refinement loop and explicit PDF export; no automatic Calendar-description intake or outbound send is implied. Designer retains validation/refinement and authorized publishing or a reviewable handoff. See [the capability evidence and scope decisions](./workflow-capabilities.md) for the underlying local contracts.
 
+Secretary Jenn adds a preparation guide for the retained Pangea brief, not a live launch pipeline. Her initial instruction forbids starting development. Optional Designer and Manager links require scoped requests; available reports feed readiness review before Ryan’s explicit release decision. Designer’s Jenn packaging link does not bypass validation or publishing authority. Wellness nudges form a separate conversational branch, with no scheduled automation.
+
 Motion remains an **agent-level activity signal**. Eligible internal paths move only when that agent is online and working with animation enabled; this does not identify the branch being executed. Handoff, reported-context and projection routes remain static. There is no per-node success state, external-delivery proof or connector-health check. Reduced motion disables animation. Existing chats, worker schedules, authorizations, APIs and dispatch behavior are unchanged by this diagram update.
 
 ## Boundaries and compatibility
 
-The six real-agent guides and the previous saved map are read-only. Users can inspect documented stages, tools, history and chat links. Dragging, connecting, reconnecting, renaming, deleting and saving changes to those maps are disabled. Legacy map data is read without rewriting it.
+The seven real-agent guides and the previous saved map are read-only. Users can inspect documented stages, tools, history and chat links. Dragging, connecting, reconnecting, renaming, deleting and saving changes to those maps are disabled. Legacy map data is read without rewriting it.
 
 Eligible internal dotted connections move only when the bridge is online, the corresponding agent reports `working`, and animation is not paused. Reduced-motion preferences stop the animation. This signals agent-level activity; individual stage execution is unknown because the bridge has no per-node execution telemetry. Cross-agent links in the saved map remain still because no transfer is tracked. Sandbox’s edges are always static. In Demo mode, the existing runtime badge says `Demo` and displayed states/history are demo data; any working animation follows those simulated states and is not evidence of a live agent task.
 
@@ -70,7 +72,7 @@ Insertion validates the entire new graph before committing it, so a capacity err
 
 ## Verification
 
-The explicit real-agent route update passes seven contract tests for stage/position coverage, Manager's five destinations and non-blocking handoff, independent Inbox board projection, guarded research handoff, standing/scoped Outreach entry and single follow-up, Proposal/Designer review loops, and static handoff/context/projection routes. An independent read-only source audit found no release-blocking mismatch. These tests and source checks do not execute business actions or verify live connector access.
+The explicit real-agent route update passes eight contract tests for stage/position coverage, Manager's six destinations and non-blocking handoff, independent Inbox board projection, guarded research handoff, standing/scoped Outreach entry and single follow-up, Proposal/Designer review loops, Jenn’s scope/evidence/release gates and independent wellness branch, and static handoff/context/projection routes. An independent read-only source audit found no release-blocking mismatch. These tests and source checks do not execute business actions or verify live connector access.
 
 The AI diagram refinement adds four regression cases for cluster append/save, matching attachment ports, slot limits, invalid role changes, separation of main paths and attachments, and atomic example failures. All 18 sandbox tests pass. Attachment-specific desktop/mobile browser verification remains a release check after the refinement.
 

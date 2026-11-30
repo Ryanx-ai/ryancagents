@@ -19,8 +19,9 @@ const reminders = 'workspace:scheduling-agent/REMINDER-CONTRACT.md';
 const outreach = 'workspace:outreach-agent/WORKER.md';
 const sendGuard = 'workspace:outreach-agent/SHARED-SEND-GUARD.md';
 const proposal = 'workspace:proposal-editor/CHAT-INTAKE.md';
+const jenn = 'docs/SECRETARY-JENN.md';
 
-/** Reviewed against the source contracts on 2026-11-27; never a current readiness claim. */
+/** Source-reviewed requirements; Jenn and collaboration routes reviewed 2026-11-30. Never a current readiness claim. */
 export const workflowRules: Record<AgentId, WorkflowRule[]> = {
   contacts: [
     {id:'contacts-research-scope', title:'Screen the company, not just the email', kind:'check',
@@ -94,7 +95,7 @@ export const workflowRules: Record<AgentId, WorkflowRule[]> = {
       hold:'Schema or identity is uncertain. Skip sheet sync without blocking otherwise authorized reminder checks; a sync failure never permits another email.',
       stageIds:['scheduler-reminders','scheduler-output'], source:reminders},
     {id:'scheduler-board-projection', title:'Keep the Blackboard a read-only Calendar copy', kind:'scope',
-      requirement:'Read the complete Singapore day and required full event details on the existing cycle. Publish complete snapshots; keep the last good board after partial or failed reads.',
+      requirement:'On the existing cycle, read all pages and required full event details for today plus the next 13 Singapore dates, inclusive. Publish the complete 14-day snapshot; keep the last good board after partial or failed reads.',
       hold:'The source read is incomplete. Board Done changes only its acknowledgement, never Calendar, an RSVP or Scheduler attention.',
       stageIds:['scheduler-calendar','scheduler-board'], source:'docs/BOARD-PUBLISHER.md'},
   ],
@@ -167,10 +168,10 @@ export const workflowRules: Record<AgentId, WorkflowRule[]> = {
       requirement:'Distinguish a summary or question from an explicit work request. Return the available status directly when no assignment is requested.',
       hold:'The proposed assignment is inferred from a question or expands the requested scope.',
       stageIds:['manager-trigger','manager-context','manager-plan','manager-output'], source:'scripts/manager.mjs'},
-    {id:'manager-existing-roles', title:'Use the right existing Ryan', kind:'scope',
-      requirement:'Route requested work to Inbox, Outreach, Network, Designer or Proposal in their existing chats. Every worker retains its own account scope, checks, review gates and holds.',
+    {id:'manager-existing-roles', title:'Use the right existing agent', kind:'scope',
+      requirement:'Route requested work to Inbox, Outreach, Network, Designer, Proposal or Secretary Jenn in their existing chats. Every worker retains its own account scope, checks, review gates and holds.',
       hold:'The route would create access, override a worker restriction or start all agents without a scoped need.',
-      stageIds:['manager-delegate','manager-scheduler','manager-outreach','manager-contacts','manager-designer','manager-proposal'], source:'scripts/manager.mjs'},
+      stageIds:['manager-delegate','manager-scheduler','manager-outreach','manager-contacts','manager-designer','manager-proposal','manager-jenn'], source:'scripts/manager.mjs'},
     {id:'manager-dependencies', title:'Resolve prerequisites before dependent work', kind:'check',
       requirement:'Identify dependencies and assign the prerequisite first. Clarify ambiguous intent; the unmapped-manager fallback permits at most three assignments, not an automatic dependency runner.',
       hold:'Required input or authorization is missing. A reported result does not automatically release the next assignment.',
@@ -213,5 +214,39 @@ export const workflowRules: Record<AgentId, WorkflowRule[]> = {
       requirement:'Use Ryan’s review and observed defects to refine the implementation, then validate the affected behavior again.',
       hold:'The refinement would introduce unrelated changes or assumes new publishing authority.',
       stageIds:['designer-review','designer-build','designer-check'], source:'lib/workflow-catalog.ts'},
+    {id:'designer-jenn-handoff', title:'Keep Pangea packaging scoped', kind:'scope',
+      requirement:'Collaborate with Jenn on a requested Pangea packaging brief. Use her retained positioning and readiness questions while keeping Designer’s implementation, validation and publishing responsibilities separate.',
+      hold:'The only authority is Jenn’s initial priming instruction, or the handoff would expose private HQ or customer information without scope.',
+      stageIds:['designer-review','designer-jenn'], source:jenn},
+  ],
+  jenn: [
+    {id:'jenn-priming-scope', title:'Priming is not development authority', kind:'scope',
+      requirement:'Retain Ryan’s Pangea brief and clarify the requested preparation. The initial instruction says not to develop yet; obtain a scoped work request before moving beyond priming.',
+      hold:'Implementation, account changes or a release are inferred from the initial priming brief rather than requested.',
+      stageIds:['jenn-trigger','jenn-scope','jenn-readiness'], source:jenn},
+    {id:'jenn-business-model', title:'Preserve the proposed model accurately', kind:'check',
+      requirement:'Keep the proposed freemium outline: up to three agents, one manager and two others, with limited integrations. Subscription adds agents and integrations. Distinguish this brief from implemented pricing or entitlements.',
+      hold:'Pricing, billing, quotas or access enforcement are claimed to exist without implementation evidence or Ryan’s decision.',
+      stageIds:['jenn-trigger','jenn-readiness','jenn-check'], source:jenn},
+    {id:'jenn-private-boundary', title:'Separate private HQ from public packaging', kind:'scope',
+      requirement:'Use only task-provided context within the agreed preparation scope. Identify what needs public-safe packaging without granting access to private accounts, customer records, credentials or the development office.',
+      hold:'A proposed public asset contains private information, or the work needs an account or data grant that Ryan has not authorized.',
+      stageIds:['jenn-scope','jenn-readiness','jenn-check','jenn-approval'], source:jenn},
+    {id:'jenn-collaboration', title:'Hand off only scoped requested work', kind:'scope',
+      requirement:'Use the existing Designer and Manager chats for authorized packaging or coordination. Each retains its own permissions and review gates; use reported context without claiming automatic dispatch or result collection.',
+      hold:'A summary becomes unrequested assignments, development starts from the priming brief, or a handoff is treated as publishing permission.',
+      stageIds:['jenn-designer','jenn-manager','jenn-check'], source:jenn},
+    {id:'jenn-readiness-evidence', title:'Show gaps as well as evidence', kind:'check',
+      requirement:'Compare reviewable work and available reports with the agreed brief. Separate observed checks, reported outcomes and assumptions; retain open privacy, scope and product-readiness questions.',
+      hold:'Readiness is inferred from a checklist, working animation or queued handoff, or a material question remains unverified.',
+      stageIds:['jenn-readiness','jenn-check'], source:jenn},
+    {id:'jenn-release-approval', title:'Ryan decides the release scope', kind:'review',
+      requirement:'Bring the evidence and remaining decisions to Ryan for explicit release approval. Record the approved scope and owners; implementation and publishing remain separately authorized worker actions.',
+      hold:'Ryan has not approved that release scope, or the handoff would bypass Designer validation or grant unrelated access.',
+      stageIds:['jenn-approval','jenn-output'], source:jenn},
+    {id:'jenn-wellness-scope', title:'Keep wellness nudges conversational', kind:'scope',
+      requirement:'Offer light water, meal and break nudges in the chat when requested or appropriate to the conversation. Treat timed reminders or recurring automation as a separate request, not an existing capability.',
+      hold:'A nudge is represented as a scheduled reminder, monitoring service or background task without a separately configured authorization.',
+      stageIds:['jenn-wellness'], source:jenn},
   ],
 };

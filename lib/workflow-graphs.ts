@@ -11,12 +11,12 @@ const graph=(summary:string,positions:Record<string,[number,number]>,routes:Work
 export const workflowGraphs:Record<AgentId,WorkflowGraph>={
  manager:graph('Status questions return directly. Requested work routes to the appropriate existing chat; results are used when reported, not automatically awaited.',{
   'manager-trigger':[0,170],'manager-context':[260,170],'manager-plan':[520,170],'manager-delegate':[780,170],
-  'manager-scheduler':[0,350],'manager-outreach':[210,350],'manager-contacts':[420,350],'manager-designer':[630,350],'manager-proposal':[840,350],
-  'manager-reports':[420,540],'manager-review':[700,540],'manager-output':[260,0],
+  'manager-scheduler':[0,350],'manager-outreach':[210,350],'manager-contacts':[420,350],'manager-designer':[630,350],'manager-proposal':[840,350],'manager-jenn':[1050,350],
+  'manager-reports':[520,540],'manager-review':[800,540],'manager-output':[260,0],
  },[
   route('manager-trigger','manager-context'),route('manager-context','manager-plan','Requested work'),route('manager-plan','manager-delegate','Within scope'),
   route('manager-context','manager-output','Status only','flow','top','bottom'),route('manager-delegate','manager-output','Queued handoff','context','top','right'),
-  ...(['scheduler','outreach','contacts','designer','proposal'] as const).flatMap(id=>[
+  ...(['scheduler','outreach','contacts','designer','proposal','jenn'] as const).flatMap(id=>[
    route('manager-delegate',`manager-${id}`,'Requested assignment','handoff','bottom','top'),
    route(`manager-${id}`,'manager-reports','When reported','context','bottom','top'),
   ]),
@@ -34,7 +34,7 @@ export const workflowGraphs:Record<AgentId,WorkflowGraph>={
   route('scheduler-exclusions','scheduler-output','Verified update','flow','right','top'),route('scheduler-book','scheduler-output','Verified outcome'),
   route('scheduler-read','scheduler-reminders','Selected meetings only','review','bottom','top'),route('scheduler-reminders','scheduler-output','Reminder or hold','flow','right','bottom'),
   route('scheduler-attention','scheduler-output','Unresolved alerts','context','top','bottom'),
-  route('scheduler-trigger','scheduler-calendar','Existing cycle','projection','bottom','top'),route('scheduler-calendar','scheduler-board','Full-day snapshot','projection','bottom','left'),
+  route('scheduler-trigger','scheduler-calendar','Existing cycle','projection','bottom','top'),route('scheduler-calendar','scheduler-board','Complete 14-day snapshot','projection','bottom','left'),
  ]),
  contacts:graph('Research is screened before map updates. This research batch stays in Review until released; duplicate and uncertain routes remain held.',{
   'contacts-trigger':[0,180],'contacts-research':[260,180],'contacts-deduplicate':[520,180],'contacts-enrich':[780,0],
@@ -68,12 +68,28 @@ export const workflowGraphs:Record<AgentId,WorkflowGraph>={
  ]),
  designer:graph('Inspect, implement and verify within the brief. Publish only when authorized; failures and requested refinements return through implementation and checks.',{
   'designer-trigger':[0,0],'designer-inspect':[260,0],'designer-build':[520,0],'designer-check':[780,0],
-  'designer-output':[1040,0],'designer-review':[1040,240],
+  'designer-output':[1040,0],'designer-review':[1040,240],'designer-jenn':[780,440],
  },[
   route('designer-trigger','designer-inspect'),route('designer-inspect','designer-build'),route('designer-build','designer-check','Validate'),
   route('designer-check','designer-build','Fix observed issues','review','bottom','bottom'),route('designer-check','designer-output','Authorized publish','review'),
   route('designer-check','designer-review','Reviewable handoff','context','bottom','left'),route('designer-output','designer-review','Review result','review','bottom','top'),
   route('designer-review','designer-build','Scoped refinements','review','bottom','bottom'),
+  route('designer-review','designer-jenn','Requested packaging','handoff','bottom','right'),
+ ]),
+ jenn:graph('Primed for Pangea preparation, not development. Collaboration routes require scoped requests; readiness evidence returns to Ryan for release approval. Wellness nudges are conversational, not scheduled.',{
+  'jenn-trigger':[0,160],'jenn-scope':[260,160],'jenn-readiness':[520,160],'jenn-check':[780,160],
+  'jenn-designer':[520,-60],'jenn-manager':[780,400],'jenn-approval':[1040,160],'jenn-output':[1040,400],'jenn-wellness':[260,400],
+ },[
+  route('jenn-trigger','jenn-scope'),route('jenn-scope','jenn-readiness','Authorized preparation','review'),
+  route('jenn-readiness','jenn-check','Review available evidence'),
+  route('jenn-readiness','jenn-designer','Requested packaging','handoff','top','bottom'),
+  route('jenn-designer','jenn-check','When reported','context','right','top'),
+  route('jenn-readiness','jenn-manager','Requested coordination','handoff','bottom','left'),
+  route('jenn-manager','jenn-check','When reported','context','top','bottom'),
+  route('jenn-check','jenn-approval','Ryan decides','review'),
+  route('jenn-approval','jenn-output','Explicit decision','review','bottom','top'),
+  route('jenn-approval','jenn-readiness','Requested refinements','review','top','top'),
+  route('jenn-scope','jenn-wellness','Conversational nudge','context','bottom','top'),
  ]),
 };
 
@@ -85,12 +101,14 @@ export function workflowRouteMoves(kind:WorkflowRouteKind,online:boolean,status:
 const diagramLabels:Record<string,string>={
  'Requested work':'Requested','Within scope':'In scope','Decision needed':'Review',
  'Scheduling':'Schedule','Eligible slot':'Eligible','Verified outcome':'Verified','Verified update':'Verified',
- 'Meeting change':'Changes','Selected meetings only':'Selected','Reminder or hold':'Outcome','Existing cycle':'Cycle','Full-day snapshot':'Snapshot',
+ 'Meeting change':'Changes','Selected meetings only':'Selected','Reminder or hold':'Outcome','Existing cycle':'Cycle','Complete 14-day snapshot':'14 days',
  'Duplicate / excluded':'Held','Evidenced routes':'Verified','Keep on hold':'Hold','Pending review':'Review',
  'Due follow-up':'Due','One only · fresh checks':'One due','Specific authority':'Scoped','Initial candidates':'Initial',
  'Paused / quota / uncertainty':'Gated','Reply / exclusion / hold':'Held','Within authority':'Scoped','Accepted → read back':'Read back',
  'Rejected / uncertain':'Reconcile','Verified evidence':'Verified','Actionable report only':'Report',
  'Revision checked':'Checked','Export requested':'Requested','Refine same draft':'Refine',
  'Fix observed issues':'Fix','Authorized publish':'Allowed','Reviewable handoff':'Handoff','Review result':'Review','Scoped refinements':'Refine',
+ 'Requested packaging':'Packaging','Requested coordination':'Coordinate','Authorized preparation':'Scoped','Review available evidence':'Evidence',
+ 'Explicit decision':'Decision','Requested refinements':'Refine','Conversational nudge':'In chat','Ryan decides':'Approval',
 };
 export function workflowDiagramLabel(route:WorkflowRoute){return diagramLabels[route.label]??route.label;}

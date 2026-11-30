@@ -32,6 +32,7 @@ test('bridge preserves actionable work through quiet runs and exposes meaningful
   manager:[complete(at,heartbeat('NOTIFY','Please approve the proposed calendar time.'))],
   designer:[complete(at,'**Layout complete.** Review the preview.')],
   proposal:[complete(at,heartbeat('NOTIFY','The **proposal** is ready &amp; saved for review.'))],
+  jenn:[],
  };
  const agents=[];for(const id of IDS){const file=path.join(directory,`${id}.jsonl`);await writeFile(file,logs[id].map(r=>JSON.stringify(r)).join('\n')+'\n');agents.push({id,file});}
  await writeFile(path.join(directory,'.local/bridge.json'),JSON.stringify({url:'https://fixture.invalid',bridgeKey:'fixture-only',agents}));

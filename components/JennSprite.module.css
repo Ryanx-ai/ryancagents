@@ -1,0 +1,17 @@
+.sprite:global(.ryan-sprite) {
+ position: relative;
+ display: block;
+ flex-shrink: 0;
+ background: none;
+ animation: none;
+ overflow: visible;
+ pointer-events: none;
+}
+.frame {
+ position: absolute;
+ display: block;
+ overflow: hidden;
+ background-repeat: no-repeat;
+ image-rendering: pixelated;
+ pointer-events: none;
+}

@@ -6,7 +6,8 @@ import {workflowRules} from '../lib/workflow-rules.ts';
 function rule(agent,id){const result=workflowRules[agent].find(item=>item.id===id);assert.ok(result,`${agent} must retain ${id}`);return result;}
 function covers(agent,id,stages,kind){const item=rule(agent,id);for(const stage of stages)assert.ok(item.stageIds.includes(stage),`${id} must apply to ${stage}`);if(kind)assert.equal(item.kind,kind);}
 
-test('all six workflows have bounded static rules referencing only their own real stages',()=>{
+test('all seven workflows have bounded static rules referencing only their own real stages',()=>{
+ assert.equal(Object.keys(workflowRules).length,7);
  assert.deepEqual(Object.keys(workflowRules).sort(),Object.keys(workflowCatalog).sort());
  const ids=new Set();
  for(const [agent,rules] of Object.entries(workflowRules)){
@@ -63,11 +64,25 @@ test('Proposal save/review/export and Designer validation/publishing remain dist
  covers('designer','designer-publish-authority',['designer-output'],'scope');
 });
 
-test('Manager rules cover all five existing destinations without replacing status-only or prerequisite gates',()=>{
+test('Manager rules cover all six existing destinations without replacing status-only or prerequisite gates',()=>{
  const workerStages=workflowCatalog.manager.stages.filter(stage=>stage.targetAgent).map(stage=>stage.id);
  covers('manager','manager-existing-roles',workerStages,'scope');
  covers('manager','manager-status-only',['manager-context','manager-output'],'scope');
  covers('manager','manager-dependencies',['manager-plan','manager-delegate']);
  covers('manager','manager-receipt-evidence',['manager-reports','manager-output']);
  covers('manager','manager-review-boundary',['manager-review'],'review');
+});
+
+test('Jenn rules distinguish preparation, private data, collaboration, release and conversational wellness',()=>{
+ covers('jenn','jenn-priming-scope',['jenn-trigger','jenn-scope','jenn-readiness'],'scope');
+ covers('jenn','jenn-business-model',['jenn-readiness','jenn-check'],'check');
+ covers('jenn','jenn-private-boundary',['jenn-scope','jenn-check','jenn-approval'],'scope');
+ const collaborators=workflowCatalog.jenn.stages.filter(stage=>stage.targetAgent).map(stage=>stage.id);
+ covers('jenn','jenn-collaboration',collaborators,'scope');
+ covers('jenn','jenn-readiness-evidence',['jenn-readiness','jenn-check'],'check');
+ covers('jenn','jenn-release-approval',['jenn-approval','jenn-output'],'review');
+ assert.deepEqual(rule('jenn','jenn-wellness-scope').stageIds,['jenn-wellness']);
+ covers('designer','designer-jenn-handoff',['designer-jenn'],'scope');
+ const covered=new Set(workflowRules.jenn.flatMap(item=>item.stageIds));
+ assert.deepEqual([...covered].sort(),workflowCatalog.jenn.stages.map(stage=>stage.id).sort(),'every Jenn preparation or handoff stage has a documented boundary');
 });

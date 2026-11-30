@@ -1,9 +1,11 @@
 'use client';
 
-import {useEffect,useId,useRef,type CSSProperties,type MouseEvent} from 'react';
+import {useEffect,useId,useRef,useState,type CSSProperties,type MouseEvent} from 'react';
 import {Shirt,X} from 'lucide-react';
 import {type agents} from '../lib/model';
 import {Ryan} from './Office';
+import {useJennOutfit,useWardrobeActions} from './WardrobeProvider';
+import {JENN_OUTFITS,type JennOutfit} from '../lib/wardrobe.mjs';
 import styles from './CharacterCard.module.css';
 
 type Props={agent:typeof agents[number];onClose:()=>void;onWardrobe?:()=>void};
@@ -13,6 +15,9 @@ function Corner({className}:{className:string}) {
 }
 
 export default function CharacterCard({agent,onClose,onWardrobe}:Props) {
+ const outfit=useJennOutfit(),wardrobe=useWardrobeActions();
+ const isJenn=agent.id==='jenn';
+ const [preview,setPreview]=useState('rbf'),[notice,setNotice]=useState('');
  const dialogRef=useRef<HTMLDialogElement>(null);
  const dismissed=useRef(false);
  const backdropPress=useRef(false);
@@ -29,6 +34,8 @@ export default function CharacterCard({agent,onClose,onWardrobe}:Props) {
    if(trigger?.isConnected)trigger.focus({preventScroll:true});
   };
  },[]);
+
+ function selectOutfit(next:JennOutfit){if(wardrobe.setJennOutfit(next))setNotice('Outfit saved in this browser.');else setNotice('');}
 
  function dismiss() {
   if(dismissed.current)return;
@@ -47,7 +54,7 @@ export default function CharacterCard({agent,onClose,onWardrobe}:Props) {
 
  return <dialog
   ref={dialogRef}
-  className={styles.dialog}
+  className={`${styles.dialog} ${isJenn?styles.jennCard:''}`}
   aria-labelledby={`${id}-name`}
   aria-describedby={`${id}-role`}
   style={{'--character-accent':agent.color} as CSSProperties}
@@ -75,12 +82,13 @@ export default function CharacterCard({agent,onClose,onWardrobe}:Props) {
       <path d="M0 215H292M0 239H292" stroke="#525448" strokeOpacity=".4"/>
       <ellipse cx="146" cy="247" rx="49" ry="8" fill="#141b1b" opacity=".6"/>
      </svg>
-     <div className={styles.sprite}><Ryan agentId={agent.id} size={224} still/></div>
+     <div className={styles.sprite}><Ryan agentId={agent.id} jennOutfit={isJenn?outfit:undefined} pose={isJenn?preview:undefined} size={224} still/></div>
     </div>
     <div className={styles.copy}>
      <h2 id={`${id}-name`}>{agent.name}</h2>
      <div className={styles.divider} aria-hidden="true"><span/></div>
      <p id={`${id}-role`}>{agent.profileDescription}</p>
+     {isJenn&&<div className={styles.jennTools}><div className={styles.outfitToggle} role="group" aria-label="Jenn’s outfit">{JENN_OUTFITS.map(item=><button key={item} type="button" aria-pressed={outfit===item} disabled={!wardrobe.ready} onClick={()=>selectOutfit(item)}>{item==='dress'?'Dress':'Athleisure'}</button>)}</div><div className={styles.previewToggle} role="group" aria-label="Preview pose"><span>Preview</span>{[{id:'rbf',label:'RBF'},{id:'wave',label:'Wave'}].map(item=><button key={item.id} type="button" aria-pressed={preview===item.id} onClick={()=>setPreview(item.id)}>{item.label}</button>)}</div>{wardrobe.error?<p className={styles.outfitError} role="alert">{wardrobe.error}</p>:notice&&<p className={styles.outfitNotice} role="status">{notice}</p>}</div>}
      {onWardrobe&&<button type="button" className={styles.wardrobe} aria-haspopup="dialog" onClick={()=>{dismiss();onWardrobe();}}><Shirt size={16} aria-hidden="true"/>Wardrobe</button>}
     </div>
    </div>

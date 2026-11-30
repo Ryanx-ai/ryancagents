@@ -5,18 +5,25 @@ import {avatarMode,needsReview,nextCompletionCue,ambientStep,activityBubble} fro
 import {getOfficeTime} from '../lib/office-time.mjs';
 import {boardTimeLabel,type BoardNote} from '../lib/board-view';
 import styles from './Office.module.css';
-import {useWardrobe} from './WardrobeProvider';
+import {useWardrobe,useJennOutfit} from './WardrobeProvider';
 import {useRyanSheet} from './useRyanSheet';
-import type {Palette} from '../lib/wardrobe.mjs';
+import type {Palette,JennOutfit} from '../lib/wardrobe.mjs';
+import JennSprite from './JennSprite';
 import dayPlate from '../public/office/ryan-hq-day.webp';
 import nightPlate from '../public/office/ryan-hq-night.webp';
 
 const places:Record<AgentId,{home:number;floor:'upstairs'|'downstairs'}>={
  scheduler:{home:19,floor:'downstairs'},outreach:{home:39,floor:'downstairs'},contacts:{home:59,floor:'downstairs'},
- manager:{home:29,floor:'upstairs'},designer:{home:69,floor:'upstairs'},
+ manager:{home:29,floor:'upstairs'},designer:{home:69,floor:'upstairs'},jenn:{home:49,floor:'upstairs'},
  proposal:{home:79,floor:'downstairs'},
 };
-export function Ryan({status='idle',size=132,still=false,pose,manager=false,agentId,palette}:{status?:Status;size?:number;still?:boolean;pose?:string;manager?:boolean;agentId?:AgentId;palette?:Palette|null}) {
+type RyanProps={status?:Status;size?:number;still?:boolean;pose?:string;manager?:boolean;agentId?:AgentId;palette?:Palette|null;jennOutfit?:JennOutfit};
+export function Ryan(props:RyanProps){return props.agentId==='jenn'?<JennAvatar {...props}/>:<RyanSprite {...props}/>;}
+function JennAvatar({status='idle',size=132,still=false,pose,jennOutfit}:RyanProps){
+ const saved=useJennOutfit();
+ return <JennSprite outfit={jennOutfit||saved} size={size} still={still} pose={pose||status}/>;
+}
+function RyanSprite({status='idle',size=132,still=false,pose,manager=false,agentId,palette}:RyanProps) {
  const savedPalette=useWardrobe(agentId);
  const kind=agentId==='designer'?'designer':agentId==='manager'||manager?'manager':'standard';
  const state=pose||status;
@@ -100,7 +107,7 @@ export default function Office({states,selected,onSelect,onProfile,night,onNight
  useEffect(()=>{if(selected&&camera.current){const el=camera.current;el.scrollTo({left:el.scrollWidth*places[selected].home/100-el.clientWidth/2,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}},[selected]);
  const working=(id:AgentId)=>states.find(s=>s.id===id)?.status==='working';
  return <div ref={camera} className={`office-camera ${night?'night':'day'} ${paused?'motion-paused':''}`}><div className="office-world office-world--duplex">
-  <svg className={`world-art ${styles.scene}`} viewBox="0 0 1100 800" preserveAspectRatio="none" role="img" aria-label="A two-storey office. Inbox Ryan, Outreach Ryan, Network Ryan, and Proposal Ryan have four desks downstairs. Manager Ryan and Designer Ryan have desks upstairs, beside a staircase.">
+  <svg className={`world-art ${styles.scene}`} viewBox="0 0 1100 800" preserveAspectRatio="none" role="img" aria-label="A two-storey office. Inbox Ryan, Outreach Ryan, Network Ryan, and Proposal Ryan have four desks downstairs. Manager Ryan and Designer Ryan have desks upstairs. Secretary Jenn stands between them, beside the live clock.">
    <image href={night?nightPlate.src:dayPlate.src} width="1100" height="800" preserveAspectRatio="none"/>
    <g transform="translate(513 118)"><rect x="-73" y="-11" width="146" height="26" rx="2" fill="#292e34" stroke="#73634c"/><text className="office-sign-lettering" textAnchor="middle" y="6">Ryan HQ</text></g>
    <DigitalClock onNightChange={onNightChange}/>

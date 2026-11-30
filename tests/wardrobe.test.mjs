@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {WARDROBE_KEY,WARDROBE_AGENT_IDS,CLOTHING_PARTS,COLOR_PRESETS,DEFAULT_PALETTES,defaultPalette,normalizePalette,palettesEqual,readWardrobePreferences,resetWardrobePreference,saveWardrobePreference,validatePalette,wardrobeOutfit} from '../lib/wardrobe.mjs';
+import {WARDROBE_KEY,WARDROBE_AGENT_IDS,CLOTHING_PARTS,COLOR_PRESETS,DEFAULT_PALETTES,defaultPalette,normalizePalette,palettesEqual,readWardrobePreferences,resetWardrobePreference,saveWardrobePreference,validatePalette,wardrobeOutfit,JENN_OUTFITS,DEFAULT_JENN_OUTFIT,normalizeJennOutfit,jennSpriteSheet,saveJennOutfitPreference} from '../lib/wardrobe.mjs';
 const palette={jacket:'#465575',shirt:'#eee7d6',pants:'#303741'};
 function memory(initial={}){const values=new Map(Object.entries(initial));return {getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),values};}
 
@@ -44,4 +44,55 @@ test('invalid agent IDs and failed storage never claim a successful update',()=>
  const raw=JSON.stringify({version:1,agents:{manager:palette}}),blocked={getItem:()=>raw,setItem:()=>{throw new Error('Quota exceeded');}};
  assert.throws(()=>saveWardrobePreference('designer',palette,blocked),/Previous preferences were kept/);assert.deepEqual(readWardrobePreferences(blocked).palettes,{manager:palette});
  assert.ok(readWardrobePreferences({getItem:()=>{throw new Error('Blocked');},setItem:()=>{}}).error);
+});
+
+test('Jenn selects only complete local outfit sheets and never a Ryan color mask',()=>{
+ assert.deepEqual(JENN_OUTFITS,['dress','athleisure']);assert.equal(DEFAULT_JENN_OUTFIT,'dress');
+ assert.equal(normalizeJennOutfit('dress'),'dress');assert.equal(normalizeJennOutfit('athleisure'),'athleisure');
+ assert.equal(jennSpriteSheet('dress'),'/assets/jenn-dress.png');assert.equal(jennSpriteSheet('athleisure'),'/assets/jenn-athleisure.png');
+ assert.equal(WARDROBE_AGENT_IDS.includes('jenn'),false);
+ const storage=memory();
+ assert.throws(()=>saveWardrobePreference('jenn',palette,storage));
+ assert.throws(()=>resetWardrobePreference('jenn',storage));
+ for(const value of ['unknown','/assets/manager-ryan.png','https://example.com/sheet.png','DRESS','',{},null]){
+  assert.equal(normalizeJennOutfit(value),null);assert.throws(()=>saveJennOutfitPreference(value,storage));
+  assert.equal(jennSpriteSheet(value),'/assets/jenn-dress.png','invalid inputs never become a URL');
+ }
+ assert.equal(storage.values.size,0);
+});
+
+test('legacy Ryan palettes survive Jenn toggles and Ryan changes retain her selected outfit',()=>{
+ const legacy=JSON.stringify({version:1,agents:{manager:palette,designer:{...palette,jacket:'#946b45'}}});
+ const storage=memory({[WARDROBE_KEY]:legacy,'other-setting':'keep'});
+ assert.deepEqual(readWardrobePreferences(storage).outfits,{});
+ assert.equal(storage.values.get(WARDROBE_KEY),legacy,'reading legacy colors does not rewrite storage');
+ assert.deepEqual(saveJennOutfitPreference('athleisure',storage),{jenn:'athleisure'});
+ assert.deepEqual(readWardrobePreferences(storage).palettes.manager,palette);
+ saveWardrobePreference('scheduler',{...palette,shirt:'#faf7f0'},storage);
+ resetWardrobePreference('manager',storage);
+ assert.deepEqual(readWardrobePreferences(storage).outfits,{jenn:'athleisure'});
+ const before=readWardrobePreferences(storage).palettes;
+ saveJennOutfitPreference('dress',storage);
+ assert.deepEqual(readWardrobePreferences(storage),{palettes:before,outfits:{jenn:'dress'},error:null});
+ assert.equal(storage.values.get('other-setting'),'keep');
+});
+
+test('malformed or future outfit data is preserved rather than silently replaced',()=>{
+ for(const outfits of [null,[],{jenn:'unknown'},{jenn:palette},{manager:'dress'},{jenn:'dress',future:'keep'}]){
+  const raw=JSON.stringify({version:1,agents:{manager:palette},outfits});
+  const storage=memory({[WARDROBE_KEY]:raw});
+  assert.ok(readWardrobePreferences(storage).error);
+  assert.throws(()=>saveJennOutfitPreference('dress',storage));
+  assert.throws(()=>saveWardrobePreference('designer',palette,storage));
+  assert.throws(()=>resetWardrobePreference('manager',storage));
+  assert.equal(storage.values.get(WARDROBE_KEY),raw);
+ }
+});
+
+test('Jenn outfit storage failures preserve the previously selected outfit',()=>{
+ const raw=JSON.stringify({version:1,agents:{manager:palette},outfits:{jenn:'athleisure'}});
+ const blocked={getItem:()=>raw,setItem:()=>{throw new Error('Quota exceeded');}};
+ assert.throws(()=>saveJennOutfitPreference('dress',blocked),/Previous preferences were kept/);
+ assert.deepEqual(readWardrobePreferences(blocked).outfits,{jenn:'athleisure'});
+ assert.deepEqual(readWardrobePreferences(blocked).palettes,{manager:palette});
 });

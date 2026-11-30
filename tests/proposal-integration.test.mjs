@@ -13,7 +13,7 @@ const id='20261127-bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 const snapshot=at=>({version:1,observedAt:at,agents:IDS.map(agentId=>({id:agentId,status:'idle',activity:LABELS.idle,updatedAt:null})),events:[]});
 async function journal(t){const dir=await mkdtemp(path.join(tmpdir(),'proposal-relay-'));t.after(()=>rm(dir,{recursive:true,force:true}));return path.join(dir,'journal.json');}
 
-test('six-agent telemetry accepts Proposal session lifecycle and keeps its review independent',()=>{
+test('office telemetry accepts Proposal session lifecycle and keeps its review independent',()=>{
  const at=new Date().toISOString();const earlier=new Date(Date.parse(at)-1000).toISOString();
  // These event_msg shapes are emitted by the existing Proposal Agent session.
  const started=parseRecord({type:'event_msg',timestamp:earlier,payload:{type:'task_started'}});
@@ -23,13 +23,13 @@ test('six-agent telemetry accepts Proposal session lifecycle and keeps its revie
  assert.equal(validateSnapshot(raw).agents.find(a=>a.id==='proposal').status,'working');
  Object.assign(raw.agents.find(a=>a.id==='proposal'),{status:completed.status,activity:LABELS.completed,updatedAt:at,completedAt:at});
  raw.events=[{id:'proposal-finished',agentId:'proposal',at,...completed,label:'Untrusted label is replaced'}];
- const result=validateSnapshot(raw);assert.equal(result.agents.length,6);assert.equal(result.events[0].label,LABELS.completed);
+ const result=validateSnapshot(raw);assert.equal(result.agents.length,IDS.length);assert.equal(result.events[0].label,LABELS.completed);
  assert.equal(knownCompletion(result,'proposal',at),true);assert.equal(knownCompletion(result,'proposal',earlier),false);
  const key=completionKey('proposal',at);const reviewed=reviewWatermarks({designer:earlier},{[key]:true});
  assert.equal(reviewed.proposal,at);assert.equal(reviewed.designer,earlier);
  assert.equal(completionRows(result.agents,result.events,{},{}).find(r=>r.agentId==='proposal').done,false);
  assert.equal(completionRows(result.agents,result.events,reviewed,{[key]:true}).find(r=>r.agentId==='proposal').done,true);
- const legacy=snapshot(at);legacy.agents=legacy.agents.filter(a=>a.id!=='proposal');assert.equal(validateSnapshot(legacy).agents.length,5);
+ const legacy=snapshot(at);legacy.agents=legacy.agents.filter(a=>!['proposal','jenn'].includes(a.id));assert.equal(validateSnapshot(legacy).agents.length,5);
  raw.agents.push({...raw.agents[0]});assert.throws(()=>validateSnapshot(raw));
 });
 

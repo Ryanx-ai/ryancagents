@@ -65,3 +65,13 @@
 .workflowWindow:global(.utility-panel) { left:3%; right:3%; top:76px; bottom:108px; max-height:none; width:auto; }
 @media(max-width:800px) { .workflowWindow:global(.utility-panel) { left:10px; right:10px; top:66px; bottom:134px; } }
 @media(max-width:420px) and (max-height:660px) { .workflowWindow:global(.utility-panel) { bottom:128px; } }
+
+/* Keep every agent and the add button reachable as the team grows. The narrow
+   phone layout scrolls the avatar strip without shrinking its touch targets. */
+.loadout:global(.hud-bottom) { max-width: calc(100vw - 24px); }
+.loadout:global(.hud-bottom) :global(.agent-switcher) { min-width: 0; max-width: 100%; gap: 5px; padding: 7px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #b5a78366 transparent; scroll-padding-inline: 8px; }
+.loadout:global(.hud-bottom) :global(.avatar-shortcut) { flex: 0 0 46px; width: 46px; height: 46px; }
+.loadout:global(.hud-bottom) :global(.hud-dock) { flex-shrink: 0; }
+@media (max-width: 680px) {
+ .loadout:global(.hud-bottom) { width: calc(100vw - 24px); flex-direction: column; }
+}

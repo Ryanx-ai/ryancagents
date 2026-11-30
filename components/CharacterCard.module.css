@@ -102,6 +102,19 @@
 .divider span { width: 5px; height: 5px; background: var(--character-accent); rotate: 45deg; }
 .wardrobe { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; margin-top:18px; padding:10px 18px; border:1px solid #c5b58b66; border-radius:4px; background:#d9c7950a; color:#efddba; font-size:12px; }
 .wardrobe:hover { background:#d9c7951c; border-color:var(--character-accent); }
+.jennTools { margin-top: 18px; }
+.outfitToggle { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.outfitToggle button { min-height: 39px; padding: 9px 8px; border: 1px solid #c0b38c52; border-radius: 3px; color: #c8c9b8; font-size: 12px; }
+.outfitToggle button[aria-pressed='true'] { color: #fae3b5; border-color: #d9bd86; background: #d3b37614; }
+.outfitToggle button:hover:not(:disabled) { background: #cdbb8b19; }
+.previewToggle { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 10px; }
+.previewToggle > span { margin-right: 5px; color: #9da99e; font-size: 10px; }
+.previewToggle button { min-height: 30px; padding: 5px 9px; border: 1px solid transparent; border-radius: 3px; color: #aebbac; font-size: 10px; }
+.previewToggle button[aria-pressed='true'] { color: #e3cfaa; border-color: #b7a27d66; background: #ccb5870a; }
+.jennTools .outfitError, .jennTools .outfitNotice { margin-top: 10px; font-size: 10px; line-height: 1.5; color: #bdc9b5; }
+.jennTools .outfitError { color: #edbda7; }
+.jennCard .copy { padding-top: 18px; padding-bottom: 20px; }
+.jennCard .wardrobe { margin-top: 12px; }
 
 @media (max-height: 560px) {
  .dialog { max-height: calc(100dvh - 24px); }
@@ -113,6 +126,14 @@
 @media (max-height: 440px) {
  .portrait { height: clamp(124px, calc(100dvh - 232px), 180px); }
  .sprite { transform: translateX(-50%) scale(.58); }
+ .jennCard .portrait { height: 100px; }
+ .jennCard .sprite { transform: translateX(-50%) scale(.4); bottom: 6px; }
+ .jennCard .copy { padding: 12px 18px; }
+ .jennCard .copy h2 { font-size: 20px; }
+ .jennCard .copy p { font-size: 12px; line-height: 1.5; }
+ .jennCard .divider { margin-block: 8px; }
+ .jennTools { margin-top: 10px; }
+ .jennCard .wardrobe { min-height: 34px; margin-top: 8px; padding-block: 6px; }
 }
 
 @media (max-height: 370px) {
