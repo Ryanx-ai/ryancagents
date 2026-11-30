@@ -57,6 +57,32 @@ test('partial receipt failure holds the flush guard until the remaining writes f
  const first=r.flushReceipts();const rejected=assert.rejects(first,/Fixture failure/);await Promise.resolve();await Promise.resolve();
  assert.strictEqual(r.flushReceipts(),first);assert.equal(writes,2);release();await rejected;assert.equal(r.receiptTask,null);assert.equal(r.entries[id].dirty,true);assert.equal(r.entries[laterId].dirty,false);
 });
+test('bulk receipt recovery uses at most four concurrent writes and drains every dirty entry',async t=>{
+ const r=await relay(t),releases=[];let inFlight=0,maximum=0,started=0;
+ for(let i=0;i<13;i++)r.entries[`bulk-${i}`]={...command('scheduler',`bulk-${i}`),status:'replied',reply:`Result ${i}`,dirty:true};
+ r.save=async()=>{};
+ r.request=async()=>{started++;inFlight++;maximum=Math.max(maximum,inFlight);await new Promise(resolve=>releases.push(()=>{inFlight--;resolve();}));return {ok:true};};
+ const flush=r.flushReceipts();assert.equal(started,4,'a recovery backlog cannot start an unbounded burst');assert.strictEqual(r.flushReceipts(),flush);
+ for(let i=0;i<13;i++){assert.ok(releases.length>0);releases.shift()();await new Promise(resolve=>setImmediate(resolve));assert.ok(inFlight<=4);}
+ await flush;assert.equal(started,13);assert.equal(maximum,4);assert.equal(inFlight,0);assert.ok(Object.values(r.entries).every(entry=>!entry.dirty));
+});
+test('a failed bulk flush stops starting requests, retains unsent/newer receipts, and waits for active writes before retry',async t=>{
+ const r=await relay(t),requests=[],pending=[];let now=1000;
+ r.receiptBackoff.now=()=>now;r.receiptBackoff.random=()=>0;r.save=async()=>{};
+ for(let i=0;i<10;i++)r.entries[`bulk-${i}`]={...command('scheduler',`bulk-${i}`),status:'queued',dirty:true};
+ r.request=async(method,body)=>{requests.push(body);return new Promise((resolve,reject)=>pending.push({resolve,reject}));};
+ const first=r.flushReceipts(),rejected=assert.rejects(first,/busy/);assert.equal(requests.length,4);
+ r.entries['bulk-0'].status='replied';r.entries['bulk-0'].reply='New result while the old receipt is in flight';
+ pending[1].reject(Object.assign(new Error('busy'),{retryAfterMs:30000}));await Promise.resolve();await Promise.resolve();
+ assert.strictEqual(r.flushReceipts(),first,'failed pool keeps its guard until remaining in-flight writes settle');
+ pending[0].resolve({ok:true});pending[2].resolve({ok:true});pending[3].resolve({ok:true});await rejected;
+ assert.equal(requests.length,4,'no queued worker starts after a known batch failure');assert.equal(r.receiptTask,null);
+ assert.equal(r.entries['bulk-0'].dirty,true,'successful old write cannot clear a newer result');assert.equal(r.entries['bulk-1'].dirty,true);
+ assert.ok(['bulk-2','bulk-3'].every(id=>r.entries[id].dirty===false));assert.ok(Array.from({length:6},(_,i)=>r.entries[`bulk-${i+4}`]).every(entry=>entry.dirty));
+ await r.flushReceipts();assert.equal(requests.length,4,'backoff blocks an immediate retry storm');
+ now+=30000;r.request=async(method,body)=>{requests.push(body);return {ok:true};};await r.flushReceipts();
+ assert.equal(requests.length,12,'retry writes only the eight remaining/newer receipts');assert.equal(requests[4].status,'replied');assert.match(requests[4].reply,/New result/);assert.ok(Object.values(r.entries).every(entry=>!entry.dirty));
+});
 test('queue and receipt retries perform no network calls during their failure backoff',async t=>{
  const r=await relay(t);let now=1000;let reads=0,writes=0;
  r.queueBackoff.now=()=>now;r.queueBackoff.random=()=>0;r.receiptBackoff.now=()=>now;r.receiptBackoff.random=()=>0;

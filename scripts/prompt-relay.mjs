@@ -179,14 +179,22 @@ export class PromptRelay {
   const dirty=Object.values(this.entries).filter(e=>e.dirty&&e.status!=='dispatching');
   if(!dirty.length)return Promise.resolve();
   this.receiptTask=(async()=>{
-   // Keep the single-flight guard until every write settles, including when one
-   // fails early. Otherwise an old in-flight receipt could overwrite a new one.
-   const results=await Promise.allSettled(dirty.map(async e=>{
-    const receipt=this.receipt(e);await this.request('PATCH',receipt);
-    if(JSON.stringify(this.receipt(e))===JSON.stringify(receipt))e.dirty=false;
-    await this.save();
-   }));
-   const failure=results.find(r=>r.status==='rejected');if(failure)throw failure.reason;
+   // Recovery can enrich many old receipts at once. Bound competing CAS writes
+   // and stop starting new ones on failure; unstarted entries remain dirty.
+   // Keep the single-flight guard until every active write/save has settled.
+   let next=0,failure=null;
+   const worker=async()=>{
+    while(!failure&&next<dirty.length){
+     const e=dirty[next++];
+     try{
+      const receipt=this.receipt(e);await this.request('PATCH',receipt);
+      if(JSON.stringify(this.receipt(e))===JSON.stringify(receipt))e.dirty=false;
+      await this.save();
+     }catch(error){failure??={error};}
+    }
+   };
+   await Promise.all(Array.from({length:Math.min(4,dirty.length)},worker));
+   if(failure)throw failure.error;
    this.receiptBackoff.success();
   })().catch(error=>{this.receiptBackoff.fail(error);throw error;}).finally(()=>{this.receiptTask=null;});
   return this.receiptTask;
