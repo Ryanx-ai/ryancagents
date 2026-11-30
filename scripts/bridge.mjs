@@ -126,5 +126,5 @@ if(process.argv.includes('--dry-run'))process.exit(0);
 // Backfill only the configured session finals. It is independent of live
 // snapshots and never dispatches a prompt or uploads raw session records.
 const backfill=archiveReady?archive.backfill(config.agents,(id,record)=>relay.historyRecord(id,record),async id=>{if(relay.finishHistory(id))await relay.save();}).catch(()=>console.error('Output backfill is incomplete. Existing local and server history was kept.')):Promise.resolve();
-if(process.argv.includes('--once')){await backfill;if(archiveReady)await safely(()=>archive.flush());await safely(()=>relay.tick());}
+if(process.argv.includes('--once')){await backfill;if(archiveReady)await safely(()=>archive.flush());await safely(()=>relay.tick());await safely(()=>relay.flushReceipts());}
 else await Promise.all([backfill,loop(()=>tick(),1000),loop(()=>relay.tick(),2000),loop(()=>relay.flushReceipts(),500),loop(()=>archiveReady?archive.flush():Promise.resolve(),1000)]);

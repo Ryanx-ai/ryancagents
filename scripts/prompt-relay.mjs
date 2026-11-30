@@ -4,11 +4,39 @@ import {readFile,writeFile,rename} from 'node:fs/promises';
 import {commandInput,messageText} from '../lib/game-state.mjs';
 import {normalizeMessageText} from '../lib/message-content.mjs';
 import {planWithCodex} from './manager.mjs';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {RequestBackoff,responseError} from './backoff.mjs';
 export const commandLifetime=command=>command.source==='vercel-spending'?7*86400000:3600000;
 const run=promisify(execFile);
 export const MAX_RELAY_REPLY_BYTES=1024*1024;
+export const RELAY_REQUEST_TIMEOUT_MS=20000;
+export const RECEIPT_RETRY_MS=300000;
+const receiptFingerprint=receipt=>createHash('sha256').update(JSON.stringify(receipt)).digest('hex');
+const individualReceiptError=error=>[400,404,409,413,422].includes(error?.status);
+const unconfirmedDispatchReply='The Mac could not confirm delivery to Codex. Check the original chat before retrying; this request will not be sent again automatically.';
+const dispatchReplies=Object.freeze({
+ 'codex-missing':'The Mac could not find Codex. Open Codex and check the bridge setup. This request was not automatically retried.',
+ 'codex-denied':'The Mac could not access Codex. Check the app permissions and bridge setup before retrying. This request was not automatically retried.',
+ timeout:unconfirmedDispatchReply,
+ 'delivery-unconfirmed':unconfirmedDispatchReply,
+ 'resume-unconfirmed':'Codex accepted the queued message, but the Mac could not confirm resuming its chat. Open the original Codex chat to check before retrying. This message will not be queued again automatically.',
+});
+function clearDispatchReply(entry){
+ const diagnostic=dispatchReplies[entry.dispatchDiagnostic?.reason];
+ if(typeof diagnostic==='string'&&entry.reply===diagnostic&&!entry.repliedAt&&!entry.completionAt)delete entry.reply;
+}
+function dispatchDiagnostic(error){
+ const code=['ENOENT','EACCES','EPERM','ETIMEDOUT','ERR_CHILD_PROCESS_STDIO_MAXBUFFER'].includes(error?.code)?error.code:null;
+ const signal=['SIGTERM','SIGKILL','SIGINT'].includes(error?.signal)?error.signal:null;
+ const reason=code==='ENOENT'?'codex-missing':['EACCES','EPERM'].includes(code)?'codex-denied':error?.killed||code==='ETIMEDOUT'?'timeout':'delivery-unconfirmed';
+ return {at:new Date().toISOString(),reason,...(code?{code}:{}),...(signal?{signal}:{}),...(Number.isInteger(error?.code)&&error.code>=0&&error.code<=255?{exitCode:error.code}:{})};
+}
+function resumeWarning(result){
+ const failed=/\b(fail(?:ed|ure)?|unable|cannot|could not|not running|unavailable|timed out)\b/i;
+ const resume=/\bresum(?:e|ing)\b/i;
+ const lines=value=>typeof value==='string'?value.slice(0,128*1024).split(/\r?\n/):[];
+ return lines(result?.stderr).some(line=>resume.test(line)&&(failed.test(line)||/\bwarn(?:ing)?\b/i.test(line)))||lines(result?.stdout).some(line=>resume.test(line)&&failed.test(line)&&/\bwarn(?:ing)?\b/i.test(line));
+}
 const recordText=record=>{try{return messageText(record);}catch{return null;}};
 const userRecordKey=record=>typeof record.payload?.id==='string'?`item:${record.payload.id}`:Number.isFinite(record.ordinal)?`ordinal:${record.ordinal}`:`${record.type}:${record.timestamp}`;
 const setReply=(entry,text)=>{
@@ -33,14 +61,29 @@ export class PromptRelay {
  async save(){const data=JSON.stringify(this.entries);this.saveChain=(this.saveChain||Promise.resolve()).catch(()=>{}).then(async()=>{await writeFile(this.path+'.tmp',data,{mode:0o600});await rename(this.path+'.tmp',this.path);});return this.saveChain;}
  async request(method,body,query){
   const url=new URL('/api/messages',this.config.url);if(query)url.search=new URLSearchParams(query).toString();
-  const conditional=method==='GET'&&query?.queue==='1';
-  const r=await fetch(url,{method,headers:{Authorization:`Bearer ${this.config.bridgeKey}`,'Content-Type':'application/json',...(conditional&&this.queueETag?{'If-None-Match':this.queueETag}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});
-  if(conditional&&r.status===304)return {unchanged:true};
-  if(!r.ok)throw await responseError(r,'Message relay');
-  const result=await r.json();
+  const conditional=method==='GET'&&query?.queue==='1',recover=conditional&&query?.recover==='1';
+  const controller=new AbortController(),label=`Message relay ${method}`;
+  let timer,expired=false;
+  const timeout=Object.assign(new Error(`${label} timed out after 20 seconds`),{code:'RELAY_TIMEOUT',method});
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{expired=true;controller.abort();reject(timeout);},RELAY_REQUEST_TIMEOUT_MS);});
+  // Race the complete response lifecycle, not just response headers. Some
+  // transports/body readers can stall even after their signal was aborted.
+  const operation=(async()=>{
+   const response=await fetch(url,{method,headers:{Authorization:`Bearer ${this.config.bridgeKey}`,'Content-Type':'application/json',...(conditional&&!recover&&this.queueETag?{'If-None-Match':this.queueETag}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
+   if(conditional&&response.status===304)return {response,result:{unchanged:true}};
+   if(!response.ok)throw await responseError(response,label);
+   return {response,result:await response.json()};
+  })();
+  let response,result;
+  try{({response,result}=await Promise.race([operation,deadline]));}
+  catch(error){
+   if(expired)throw timeout;
+   if(Number.isInteger(error?.status))throw error;
+   throw Object.assign(new Error(`${label} ${error instanceof SyntaxError?'returned invalid JSON':'request failed'}`),{code:'RELAY_REQUEST_FAILED',method});
+  }finally{clearTimeout(timer);}
   // Do not retain a validator until its body was successfully decoded. Keep it
-  // in memory only: a restarted relay must fetch pending commands in full.
-  if(conditional)this.queueETag=r.headers.get('etag')||undefined;
+  // in memory only. A timed-out body's late completion cannot update it.
+  if(conditional&&response.status!==304)this.queueETag=response.headers.get('etag')||undefined;
   return result;
  }
  async dispatch(command){
@@ -57,10 +100,19 @@ export class PromptRelay {
   if(expired)return;
   // At-most-once dispatch: a crash or ambiguous CLI result is never auto-retried.
   try{
-   await this.run(this.config.codexPath,['queue','--thread',agent.threadId,'--message',input.prompt,'--resume'],{timeout:45000,maxBuffer:128*1024,env:{...process.env},windowsHide:true});
-   this.entries[input.id].queuedAt=new Date().toISOString();
-   if(this.entries[input.id].status==='dispatching')this.entries[input.id].status='queued';
-  }catch{if(this.entries[input.id].status==='dispatching')this.entries[input.id].status='uncertain';}
+   const result=await this.run(this.config.codexPath,['queue','--thread',agent.threadId,'--message',input.prompt,'--resume'],{timeout:45000,maxBuffer:128*1024,env:{...process.env},windowsHide:true});
+   const entry=this.entries[input.id];entry.queuedAt=new Date().toISOString();
+   if(resumeWarning(result)){
+    entry.dispatchDiagnostic={at:entry.queuedAt,reason:'resume-unconfirmed'};
+    if(entry.status==='dispatching'){entry.status='uncertain';entry.reply=dispatchReplies['resume-unconfirmed'];}
+   }else if(entry.status==='dispatching')entry.status='queued';
+  }catch(error){
+   const entry=this.entries[input.id];entry.dispatchDiagnostic=dispatchDiagnostic(error);
+   if(entry.status==='dispatching'){
+    entry.status='uncertain';
+    entry.reply=dispatchReplies[entry.dispatchDiagnostic.reason];
+   }
+  }
   this.entries[input.id].dirty=true;await this.save();
  }
  async runManager(input){
@@ -118,7 +170,7 @@ export class PromptRelay {
      entry.repliedAt=Date.parse(replyAt)>=Date.parse(entry.matchedAt)&&Date.parse(replyAt)<=Date.parse(ending.at)?replyAt:ending.at;
     }else if(ending?.kind==='turn_aborted'){
      entry.status='failed';entry.reply='The Codex turn was interrupted. Check the original chat before deciding whether to retry.';
-    }else entry.status='delivered';
+    }else{entry.status='delivered';clearDispatchReply(entry);}
    }
    if(JSON.stringify(entry)!==before){entry.dirty=true;linked++;}
   }
@@ -165,7 +217,7 @@ export class PromptRelay {
    if(mirror){mirror.matchedRecordKeys.push(key);mirror.matchedRecordTypes.push(record.type);mirror.dirty=true;observed.userWindow=mirror.matchedUserKey;this.observations.set(agentId,observed);return;}
    observed.userWindow=key;this.observations.set(agentId,observed);
    const e=candidates.filter(e=>!e.matchedAt&&e.prompt.trim()===prompt).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0];
-   if(e){e.matchedAt=record.timestamp;e.deliveredAt=record.timestamp;e.matchedTurnId=observed.turnId;e.matchedUserKey=key;e.matchedRecordKeys=[key];e.matchedRecordTypes=[record.type];e.status='delivered';e.dirty=true;}
+   if(e){e.matchedAt=record.timestamp;e.deliveredAt=record.timestamp;e.matchedTurnId=observed.turnId;e.matchedUserKey=key;e.matchedRecordKeys=[key];e.matchedRecordTypes=[record.type];e.status='delivered';clearDispatchReply(e);e.dirty=true;}
   }else if(text.role==='assistant'){
    // Keep the final-answer time, but wait for the matching task_complete before
    // issuing a completion receipt. That exact timestamp joins the durable output.
@@ -176,7 +228,7 @@ export class PromptRelay {
  flushReceipts(){
   if(this.receiptTask)return this.receiptTask;
   if(!this.receiptBackoff.ready())return Promise.resolve();
-  const dirty=Object.values(this.entries).filter(e=>e.dirty&&e.status!=='dispatching');
+  const dirty=Object.values(this.entries).filter(e=>e.dirty&&e.status!=='dispatching'&&!(e.receiptFailure?.retryAt>Date.now()&&e.receiptFailure.fingerprint===receiptFingerprint(this.receipt(e))));
   if(!dirty.length)return Promise.resolve();
   this.receiptTask=(async()=>{
    // Recovery can enrich many old receipts at once. Bound competing CAS writes
@@ -185,12 +237,21 @@ export class PromptRelay {
    let next=0,failure=null;
    const worker=async()=>{
     while(!failure&&next<dirty.length){
-     const e=dirty[next++];
+     const e=dirty[next++],receipt=this.receipt(e);
      try{
-      const receipt=this.receipt(e);await this.request('PATCH',receipt);
+      await this.request('PATCH',receipt);
       if(JSON.stringify(this.receipt(e))===JSON.stringify(receipt))e.dirty=false;
+      delete e.receiptFailure;
       await this.save();
-     }catch(error){failure??={error};}
+     }catch(error){
+      if(individualReceiptError(error)){
+       // A rejected old receipt must not starve unrelated valid replies. Keep
+       // its journal data and retry later (or immediately if its receipt changes).
+       e.receiptFailure={status:error.status,at:new Date().toISOString(),retryAt:Date.now()+RECEIPT_RETRY_MS,fingerprint:receiptFingerprint(receipt)};
+       try{await this.save();}catch(saveError){failure??={error:saveError};}
+       console.error(`Message relay PATCH HTTP ${error.status}; receipt retained for retry.`);
+      }else failure??={error};
+     }
     }
    };
    await Promise.all(Array.from({length:Math.min(4,dirty.length)},worker));
@@ -211,6 +272,10 @@ export class PromptRelay {
    }
    if(recovery)this.nextRecoveryAt=Date.now()+60000;
    for(const [id,command] of this.pending){await this.dispatch(command);if(this.entries[id])this.pending.delete(id);}
-  }catch(error){this.queueBackoff.fail(error);throw error;}finally{await this.flushReceipts();}
+  }catch(error){this.queueBackoff.fail(error);throw error;}finally{
+   // Kick off receipts promptly, but a stalled upload must not hold queue
+   // polling hostage. The bridge's receipt loop shares this same guarded task.
+   void this.flushReceipts().catch(()=>{});
+  }
  }
 }

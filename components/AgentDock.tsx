@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useId,useRef,useState,type CSSProperties,type PointerEvent as ReactPointerEvent} from 'react';
-import {ArrowDown,ArrowUp,ChevronsLeft,GripVertical,Plus,RotateCcw,X} from 'lucide-react';
+import {ChevronLeft,ChevronRight,Plus,RotateCcw} from 'lucide-react';
 import {agents,emptyAgents,type AgentId,type AgentState} from '../lib/model';
 import {avatarMode} from '../lib/game-state.mjs';
 import {AGENT_DOCK_KEY,DOCK_QUICKLINK_COUNT,defaultAgentDock,readAgentDock,saveAgentDock,moveDockAgent,dockPointerIntent,createDockClickGuard,type AgentDockChange} from '../lib/agent-dock.mjs';
@@ -14,13 +14,13 @@ type Gesture={id:AgentId;pointerId:number;pointerType:string;button:HTMLButtonEl
 export default function AgentDock({states,reviewed,online,selected,pendingCounts={},onSelect,onCreate,disabled=false}:Props){
  const [preferences,setPreferences]=useState(()=>defaultAgentDock(knownIds));
  const [loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState('');
- const [arranging,setArranging]=useState(false),[announcement,setAnnouncement]=useState('');
+ const [announcement,setAnnouncement]=useState('');
  const [preview,setPreview]=useState<string[]|null>(null),[ghost,setGhost]=useState<{id:AgentId;x:number;y:number}|null>(null);
- const root=useRef<HTMLElement>(null),strip=useRef<HTMLDivElement>(null),arrangeButton=useRef<HTMLButtonElement>(null);
+ const root=useRef<HTMLElement>(null),strip=useRef<HTMLDivElement>(null);
  const gesture=useRef<Gesture|null>(null),frame=useRef<number|null>(null),savingRef=useRef(false),mounted=useRef(false),disabledRef=useRef(disabled);
  const [clickGuard]=useState(createDockClickGuard);
  disabledRef.current=disabled;
- const panelId=useId(),helpId=useId();
+ const stripId=useId(),helpId=useId();
  const canEdit=loaded&&!saving&&!error&&!disabled;
  const order=preview||preferences.order;
  const visible=preferences.collapsed?order.slice(0,DOCK_QUICKLINK_COUNT):order;
@@ -55,12 +55,7 @@ export default function AgentDock({states,reviewed,online,selected,pendingCounts
   const cancel=cancelRef.current;
   return()=>{mounted.current=false;cancel();window.removeEventListener('storage',changed);window.removeEventListener('pageshow',restored);window.removeEventListener('blur',cancel);window.removeEventListener('pointermove',moving);window.removeEventListener('pointerup',released);window.removeEventListener('pointercancel',cancelled);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('keydown',escape,true);};
  },[]);
- useEffect(()=>{if(disabled){cancelRef.current();setArranging(false);}},[disabled]);
- useEffect(()=>{
-  if(!arranging)return;
-  const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!root.current?.contains(event.target))setArranging(false);};
-  document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside);
- },[arranging]);
+ useEffect(()=>{if(disabled)cancelRef.current();},[disabled]);
 
  async function save(change:AgentDockChange,message:string,focus?:()=>void){
   if(!canEdit||savingRef.current)return;
@@ -94,7 +89,7 @@ export default function AgentDock({states,reviewed,online,selected,pendingCounts
  function beginDrag(current:Gesture){
   if(gesture.current!==current||current.scrolling||disabledRef.current)return;
   if(current.timer)clearTimeout(current.timer);current.timer=null;current.dragging=true;clickGuard.suppress();
-  setArranging(false);setPreview([...current.order]);
+  setPreview([...current.order]);
   setAnnouncement(`Moving ${agents.find(agent=>agent.id===current.id)!.name}. Drop to save or press Escape to cancel.`);
   updateDrag(current);frame.current=requestAnimationFrame(dragFrame);
  }
@@ -128,35 +123,35 @@ export default function AgentDock({states,reviewed,online,selected,pendingCounts
  }
  moveRef.current=pointerMove;upRef.current=pointerUp;
  function move(id:string,direction:-1|1){
-  const index=preferences.order.indexOf(id),target=index+direction;if(!canEdit||target<0||target>=preferences.order.length)return;
+  const index=preferences.order.indexOf(id),target=index+direction;if(!canEdit)return;
+  if(target<0||target>=preferences.order.length){setAnnouncement(target<0?'Already the first shortcut.':'Already the last shortcut.');return;}
   const remaining=preferences.order.filter(value=>value!==id),name=agents.find(agent=>agent.id===id)!.name;
-  void save({type:'move',id,beforeId:remaining[target]??null},`${name} moved to position ${target+1}.`,()=>root.current?.querySelector<HTMLButtonElement>(`[data-dock-move="${id}:${direction}"]`)?.focus({preventScroll:true}));
+  const hidden=preferences.collapsed&&target>=DOCK_QUICKLINK_COUNT,focused=document.activeElement;
+  void save({type:'move',id,beforeId:remaining[target]??null},`${name} moved to position ${target+1}.${hidden?' Expand the dock to show this shortcut.':''}`,()=>{
+   if(disabledRef.current||(document.activeElement!==focused&&document.activeElement!==document.body))return;
+   const buttons=[...(strip.current?.querySelectorAll<HTMLButtonElement>('[data-agent-id]')||[])];
+   const button=buttons.find(button=>button.dataset.agentId===id)||buttons[Math.min(target,buttons.length-1)];
+   button?.focus({preventScroll:true});button?.scrollIntoView({block:'nearest',inline:'nearest'});
+  });
  }
- function closeArrange(){setArranging(false);arrangeButton.current?.focus({preventScroll:true});}
 
- return <section ref={root} className={styles.root} data-agent-dock aria-label="Agent quicklinks" onKeyDown={event=>{if(event.key==='Escape'&&arranging){event.preventDefault();event.stopPropagation();closeArrange();}}}>
-  <span id={helpId} className={styles.srOnly}>Click to open chat. Drag to reorder; on touch, hold first. Use Arrange agents for keyboard controls.</span>
-  <div ref={strip} className={`agent-switcher ${styles.strip}`} aria-label={preferences.collapsed?'Top three agents':'All agent shortcuts'}>
+ return <section ref={root} className={styles.root} data-agent-dock aria-label="Agent quicklinks">
+  <span id={helpId} className={styles.srOnly}>Click to open chat. Drag to reorder; on touch, hold first. With a shortcut focused, press Alt and Left or Right arrow to move it.</span>
+  {hiddenCount>0&&<div className={`${styles.controls} ${styles.leading}`}><button type="button" className={styles.control} disabled={!loaded||!!error||disabled} aria-disabled={!canEdit} title={preferences.collapsed?'Show all agents':'Show top three agents'} aria-label={preferences.collapsed?`Expand to show all agents, ${hiddenCount} more shortcuts`:'Collapse to top three agents'} aria-expanded={!preferences.collapsed} aria-controls={stripId} onClick={()=>void save({type:'collapse',collapsed:!preferences.collapsed},preferences.collapsed?'All agent shortcuts shown.':'Top three agent shortcuts shown.')}>
+   {preferences.collapsed?<ChevronLeft size={18} aria-hidden="true"/>:<ChevronRight size={18} aria-hidden="true"/>}
+  </button></div>}
+  <div ref={strip} id={stripId} className={`agent-switcher ${styles.strip}`} aria-label={preferences.collapsed?'Top three agents':'All agent shortcuts'}>
    {visible.map(id=>{
     const agent=agents.find(agent=>agent.id===id)!;const state=states.find(state=>state.id===id)||emptyAgents.find(state=>state.id===id)!;
     const mode=avatarMode(state,reviewed,online),count=pendingCounts[agent.id]||0;
-    return <button key={id} type="button" data-agent-id={id} title={`${agent.name}${count?` · ${count} unfinished`:''}`} aria-label={`Select ${agent.name}${count?`, ${count} unfinished task${count===1?'':'s'}`:''}${mode==='attention'?', needs attention':''}`} aria-describedby={helpId} aria-pressed={selected===id} disabled={disabled} className={`avatar-shortcut ${styles.avatar} ${selected===id?'active':''} ${ghost?.id===id?styles.moving:''}`} style={{'--agent-color':agent.color} as CSSProperties} onPointerDown={event=>pointerDown(event,agent.id)} onContextMenu={event=>{if(gesture.current)event.preventDefault();}} onClick={event=>{if(!clickGuard.shouldOpen(event.detail)){event.preventDefault();event.stopPropagation();return;}onSelect(agent.id);}}>
+    return <button key={id} type="button" data-agent-id={id} title={`${agent.name}${count?` · ${count} unfinished`:''}`} aria-label={`Select ${agent.name}${count?`, ${count} unfinished task${count===1?'':'s'}`:''}${mode==='attention'?', needs attention':''}`} aria-describedby={helpId} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight" aria-pressed={selected===id} disabled={disabled} className={`avatar-shortcut ${styles.avatar} ${selected===id?'active':''} ${ghost?.id===id?styles.moving:''}`} style={{'--agent-color':agent.color} as CSSProperties} onPointerDown={event=>pointerDown(event,agent.id)} onKeyDown={event=>{if(event.altKey&&!event.ctrlKey&&!event.metaKey&&(event.key==='ArrowLeft'||event.key==='ArrowRight')){event.preventDefault();event.stopPropagation();if(gesture.current)stopGesture(true);move(agent.id,event.key==='ArrowLeft'?-1:1);}}} onContextMenu={event=>{if(gesture.current)event.preventDefault();}} onClick={event=>{if(!clickGuard.shouldOpen(event.detail)){event.preventDefault();event.stopPropagation();return;}onSelect(agent.id);}}>
      <Ryan size={54} still agentId={agent.id}/><span className="shortcut-status" aria-hidden="true">{mode==='attention'?'!':count?'★':mode==='working'?'•':''}</span>{count>0&&<span className={styles.unfinishedCount} aria-hidden="true">{count}</span>}
     </button>;
    })}
   </div>
   <div className={styles.controls}>
-   {hiddenCount>0&&<button type="button" className={styles.control} disabled={!canEdit} title={preferences.collapsed?'Show all agents':'Show top three agents'} aria-label={preferences.collapsed?`Show ${hiddenCount} more agents`:'Collapse to top three agents'} aria-expanded={!preferences.collapsed} onClick={()=>void save({type:'collapse',collapsed:!preferences.collapsed},preferences.collapsed?'All agent shortcuts shown.':'Top three agent shortcuts shown.')}>
-    {preferences.collapsed?<span className={styles.more}>+{hiddenCount}</span>:<ChevronsLeft size={17} aria-hidden="true"/>}
-   </button>}
-   <button ref={arrangeButton} type="button" className={`${styles.control} ${arranging?styles.activeControl:''}`} disabled={!canEdit} aria-label="Arrange agents" title="Arrange agents" aria-expanded={arranging} aria-controls={panelId} onClick={()=>setArranging(value=>!value)}><GripVertical size={18} aria-hidden="true"/></button>
-   <button type="button" className={`${styles.control} ${styles.add}`} disabled={disabled} aria-label="Create agent" title="Create agent" onClick={()=>{setArranging(false);onCreate();}}><Plus size={21} strokeWidth={1.5} aria-hidden="true"/></button>
+   <button type="button" className={`${styles.control} ${styles.add}`} disabled={disabled} aria-label="Create agent" title="Create agent" onClick={onCreate}><Plus size={21} strokeWidth={1.5} aria-hidden="true"/></button>
   </div>
-  {arranging&&<section id={panelId} className={styles.arrange} aria-label="Arrange agent shortcuts">
-   <header><div><strong>Quicklinks</strong><p>Your first three appear when collapsed.</p></div><button type="button" className={styles.close} aria-label="Close arrange agents" onClick={closeArrange}><X size={17}/></button></header>
-   <ol>{preferences.order.map((id,index)=>{const agent=agents.find(agent=>agent.id===id)!;return <li key={id}><span className={`${styles.position} ${index<DOCK_QUICKLINK_COUNT?styles.topThree:''}`}>{index+1}</span><span className={styles.agentName}>{agent.name}</span><button type="button" data-dock-move={`${id}:-1`} aria-label={`Move ${agent.name} earlier`} aria-disabled={!canEdit||index===0} onClick={()=>move(id,-1)}><ArrowUp size={16} aria-hidden="true"/></button><button type="button" data-dock-move={`${id}:1`} aria-label={`Move ${agent.name} later`} aria-disabled={!canEdit||index===preferences.order.length-1} onClick={()=>move(id,1)}><ArrowDown size={16} aria-hidden="true"/></button></li>;})}</ol>
-   <p className={styles.arrangeHint}>{saving?'Saving…':'Drag shortcuts or use the arrows. Saved in this browser.'}</p>
-  </section>}
   {error&&<div className={styles.error} role="status"><span>{error}</span><button type="button" aria-label="Retry loading agent shortcuts" onClick={()=>refreshRef.current()}><RotateCcw size={15}/></button></div>}
   {ghost&&<div className={styles.ghost} aria-hidden="true" style={{left:ghost.x,top:ghost.y}}><Ryan size={54} still agentId={ghost.id}/></div>}
   <span className={styles.srOnly} role="status" aria-live="polite">{announcement}</span>
