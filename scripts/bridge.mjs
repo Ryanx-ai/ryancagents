@@ -7,6 +7,7 @@ import {normalizeMessageText} from '../lib/message-content.mjs';
 import {progressFromRecord,isPublicCommentaryRecord} from '../lib/progress.mjs';
 import { PromptRelay } from './prompt-relay.mjs';
 import {RequestBackoff,responseError} from './backoff.mjs';
+import {CompletionArchive} from './completion-archive.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const configPath=process.env.OFFICE_BRIDGE_CONFIG||path.join(root,'.local/bridge.json');
 let config;try{config=JSON.parse(await readFile(configPath,'utf8'));}catch{console.error('Bridge configuration missing. See README.md for setup.');process.exit(1);}
@@ -15,6 +16,9 @@ if(endpoint.protocol!=='https:'&&endpoint.hostname!=='127.0.0.1'&&endpoint.hostn
 const sources=new Map();const history=new Map();
 const relay=new PromptRelay(config,path.join(root,'.local/prompt-journal.json'));
 await relay.load();
+const archive=new CompletionArchive(config,path.join(root,'.local/completion-archive.json'));
+let archiveReady=false;
+try{await archive.load();archiveReady=true;}catch{console.error('Output archive journal needs attention. Live activity will continue; history was not replaced.');}
 async function readAgent(agent){
  let state=sources.get(agent.id)||{offset:0,carry:'',last:null,status:'offline',activity:LABELS.idle};
  try {
@@ -30,6 +34,7 @@ async function readAgent(agent){
    for(const line of lines){let record;try{record=JSON.parse(line);}catch{continue;}if(!record||typeof record!=='object')continue;
     const at=Date.parse(record.timestamp);if(typeof record.timestamp!=='string'||!Number.isFinite(at)||at>Date.now()+60000)continue;
     relay.observe(agent.id,record);
+    if(archiveReady)try{archive.observe(agent.id,record);}catch{console.error('An output could not be archived. Its original Codex session was kept.');}
     const payload=record.payload||{};
     const turnId=typeof payload.turn_id==='string'?payload.turn_id:null;
     // Background commands can finish hours after their owning turn closed.
@@ -118,5 +123,8 @@ if(config.studio&&!process.argv.includes('--dry-run')&&!process.argv.includes('-
 }
 await safely(()=>tick(true));
 if(process.argv.includes('--dry-run'))process.exit(0);
-if(process.argv.includes('--once'))await safely(()=>relay.tick());
-else await Promise.all([loop(()=>tick(),1000),loop(()=>relay.tick(),2000),loop(()=>relay.flushReceipts(),500)]);
+// Backfill only the configured session finals. It is independent of live
+// snapshots and never dispatches a prompt or uploads raw session records.
+const backfill=archiveReady?archive.backfill(config.agents,(id,record)=>relay.historyRecord(id,record),async id=>{if(relay.finishHistory(id))await relay.save();}).catch(()=>console.error('Output backfill is incomplete. Existing local and server history was kept.')):Promise.resolve();
+if(process.argv.includes('--once')){await backfill;if(archiveReady)await safely(()=>archive.flush());await safely(()=>relay.tick());}
+else await Promise.all([backfill,loop(()=>tick(),1000),loop(()=>relay.tick(),2000),loop(()=>relay.flushReceipts(),500),loop(()=>archiveReady?archive.flush():Promise.resolve(),1000)]);

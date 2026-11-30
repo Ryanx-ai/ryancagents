@@ -2,14 +2,33 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {readFile,writeFile,rename} from 'node:fs/promises';
 import {commandInput,messageText} from '../lib/game-state.mjs';
+import {normalizeMessageText} from '../lib/message-content.mjs';
 import {planWithCodex} from './manager.mjs';
 import {randomUUID} from 'node:crypto';
 import {RequestBackoff,responseError} from './backoff.mjs';
 export const commandLifetime=command=>command.source==='vercel-spending'?7*86400000:3600000;
 const run=promisify(execFile);
+export const MAX_RELAY_REPLY_BYTES=1024*1024;
+const recordText=record=>{try{return messageText(record);}catch{return null;}};
+const setReply=(entry,text)=>{
+ // Keep the full answer in the private journal. An oversized server receipt is
+ // an explicit failure, never a silently shortened successful answer.
+ entry.reply=normalizeMessageText(String(text||''));
+ entry.replyStorageError=Buffer.byteLength(entry.reply,'utf8')>MAX_RELAY_REPLY_BYTES?'The complete reply exceeds the dashboard’s 1 MiB storage limit. It remains in the original Codex chat or private Mac journal; no shortened reply was stored.':null;
+ entry.status=entry.replyStorageError?'failed':'replied';
+};
 export class PromptRelay {
- constructor(config,journalPath,runner=run,planner=planWithCodex){this.config=config;this.path=journalPath;this.run=runner;this.plan=planner;this.entries={};this.pending=new Map();this.nextRecoveryAt=0;this.queueBackoff=new RequestBackoff();this.receiptBackoff=new RequestBackoff();}
- async load(){try{this.entries=JSON.parse(await readFile(this.path,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}for(const item of Object.values(this.entries))if(['dispatching','planning'].includes(item.status)){item.status='uncertain';item.dirty=true;}}
+ constructor(config,journalPath,runner=run,planner=planWithCodex){this.config=config;this.path=journalPath;this.run=runner;this.plan=planner;this.entries={};this.pending=new Map();this.observations=new Map();this.historyObservations=new Map();this.nextRecoveryAt=0;this.queueBackoff=new RequestBackoff();this.receiptBackoff=new RequestBackoff();}
+ async load(){
+  try{this.entries=JSON.parse(await readFile(this.path,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
+  for(const item of Object.values(this.entries)){
+   if(['dispatching','planning'].includes(item.status)){item.status='uncertain';item.dirty=true;}
+   // The unmapped Manager has no session turn. Its persisted completed plan and
+   // exact completedAt are the original completion evidence, including legacy
+   // journals written before receipt timings were added.
+   if(item.agentId==='manager'&&item.status==='replied'&&!item.matchedAt&&!item.completionAt&&typeof item.plan?.summary==='string'&&Array.isArray(item.plan?.assignments)&&typeof item.completedAt==='string'&&Number.isFinite(Date.parse(item.completedAt))&&Date.parse(item.completedAt)<=Date.now()+60000){item.completionAt=item.completedAt;item.repliedAt||=item.completedAt;item.dirty=true;}
+  }
+ }
  async save(){const data=JSON.stringify(this.entries);this.saveChain=(this.saveChain||Promise.resolve()).catch(()=>{}).then(async()=>{await writeFile(this.path+'.tmp',data,{mode:0o600});await rename(this.path+'.tmp',this.path);});return this.saveChain;}
  async request(method,body,query){
   const url=new URL('/api/messages',this.config.url);if(query)url.search=new URLSearchParams(query).toString();
@@ -51,20 +70,95 @@ export class PromptRelay {
    entry.plan=plan;entry.assignments=plan.assignments.map(a=>({...a,id:new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+randomUUID()}));await this.save();
    for(const assignment of entry.assignments){await this.request('POST',{...assignment,parentId:input.id});assignment.queued=true;await this.save();}
    const names={scheduler:'Inbox Ryan',outreach:'Outreach Ryan',contacts:'Network Ryan',designer:'Designer Ryan',proposal:'Proposal Ryan',jenn:'Secretary Jenn'};
-   entry.reply=(plan.summary+(entry.assignments.length?'\n\n'+entry.assignments.map(a=>`→ ${names[a.agentId]}: ${a.prompt}`).join('\n\n'):'')).slice(0,12000);
-   entry.status='replied';entry.completedAt=new Date().toISOString();entry.repliedAt=entry.completedAt;entry.dirty=true;await this.save();
+   setReply(entry,plan.summary+(entry.assignments.length?'\n\n'+entry.assignments.map(a=>`→ ${names[a.agentId]}: ${a.prompt}`).join('\n\n'):''));
+   entry.repliedAt=new Date().toISOString();if(entry.status==='replied'){entry.completedAt=entry.repliedAt;entry.completionAt=entry.completedAt;}entry.dirty=true;await this.save();
   }catch{entry.status='uncertain';entry.reply='I could not confirm the full request. Check the agent chats before retrying.';entry.dirty=true;await this.save();}
  }
  managerState(){const entries=Object.values(this.entries).filter(e=>e.agentId==='manager').sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));const latest=entries[0];const completed=entries.find(e=>e.completedAt);return {id:'manager',status:latest?.status==='planning'?'working':latest?.status==='uncertain'?'waiting':'idle',activity:latest?.status==='planning'?'Planning next steps':latest?.status==='uncertain'?'Waiting for input':completed?'Work session finished':'Ready for the next task',updatedAt:latest?.completedAt||latest?.createdAt||null,completedAt:completed?.completedAt||null,result:latest?.reply?Buffer.from(latest.reply).subarray(0,4000).toString('utf8'):null};}
+ historyRecord(agentId,record){
+  const at=Date.parse(record?.timestamp);if(typeof record?.timestamp!=='string'||!Number.isFinite(at)||at>Date.now()+60000)return;
+  const payload=record.payload||{},turnId=typeof payload.turn_id==='string'?payload.turn_id:null;
+  let history=this.historyObservations.get(agentId);
+  if(!history){history={turnId:null,turnAt:0,links:new Map()};this.historyObservations.set(agentId,history);}
+  // Backfill has its own context so parsing an old file cannot redirect a live
+  // prompt. Link only exact journal input timestamps and the enclosing turn.
+  if((record.type==='turn_context'||record.type==='event_msg'&&payload.type==='task_started')&&turnId&&at>=history.turnAt){history.turnId=turnId;history.turnAt=at;return;}
+  if(record.type==='event_msg'&&payload.type==='task_complete'&&turnId){
+   for(const link of history.links.values())if(link.turns.has(turnId)&&at>=Date.parse(link.matchedAt))link.completions.set(`${turnId}:${record.timestamp}`,{turnId,at:record.timestamp});
+   if(history.turnId===turnId&&at>=history.turnAt){history.turnId=null;history.turnAt=at;}return;
+  }
+  if(record.type==='event_msg'&&payload.type==='turn_aborted'){
+   if(history.turnId===turnId&&at>=history.turnAt){history.turnId=null;history.turnAt=at;}return;
+  }
+  const text=recordText(record);if(text?.role!=='user'||at<history.turnAt)return;
+  const owner=turnId||history.turnId;if(!owner)return;
+  // Count every claimant, including already linked receipts, before selecting.
+  // The old identical-prompt bug can give several entries the same matchedAt.
+  const matches=Object.values(this.entries).filter(e=>e.agentId===agentId&&e.status==='replied'&&e.matchedAt===record.timestamp&&e.prompt.trim()===text.text.trim());
+  if(matches.length!==1||matches[0].completionAt)return;
+  const entry=matches[0];let link=history.links.get(entry.id);
+  if(!link){link={matchedAt:entry.matchedAt,prompt:entry.prompt,turns:new Set(),completions:new Map()};history.links.set(entry.id,link);}
+  link.turns.add(owner);
+ }
+ finishHistory(agentId){
+  const history=this.historyObservations.get(agentId);this.historyObservations.delete(agentId);if(!history)return 0;
+  let linked=0;
+  for(const [id,link] of history.links){
+   const entry=this.entries[id];if(!entry||entry.status!=='replied'||entry.completionAt||entry.matchedAt!==link.matchedAt||entry.prompt!==link.prompt||link.turns.size!==1||link.completions.size!==1)continue;
+   const completion=link.completions.values().next().value;
+   entry.completionAt=completion.at;entry.matchedTurnId=completion.turnId;entry.dirty=true;linked++;
+  }
+  return linked;
+ }
  observe(agentId,record){
-  const text=messageText(record);if(!text)return;
-  const candidates=Object.values(this.entries).filter(e=>e.agentId===agentId&&['dispatching','queued','delivered','uncertain'].includes(e.status)&&Date.parse(record.timestamp)>=Date.parse(e.createdAt));
-  for(const e of candidates){
-   if(text.role==='user'&&text.text.trim()===e.prompt.trim()){e.matchedAt=record.timestamp;e.deliveredAt=record.timestamp;e.status='delivered';e.dirty=true;}
-   if(text.role==='assistant'&&e.matchedAt&&Date.parse(record.timestamp)>Date.parse(e.matchedAt)){e.reply=text.text.slice(0,12000);e.repliedAt=record.timestamp;e.status='replied';e.dirty=true;}
+  const at=Date.parse(record?.timestamp);if(typeof record?.timestamp!=='string'||!Number.isFinite(at)||at>Date.now()+60000)return;
+  const payload=record.payload||{},turnId=typeof payload.turn_id==='string'?payload.turn_id:null;
+  let observed=this.observations.get(agentId)||{turnId:null,turnAt:0,userWindow:null};
+  // Actual session messages omit turn_id; task_started/turn_context establish
+  // their owning turn. An older context cannot rebind a newer conversation.
+  if((record.type==='turn_context'||record.type==='event_msg'&&payload.type==='task_started')&&at>=observed.turnAt){
+   if(turnId!==observed.turnId)observed={turnId,turnAt:at,userWindow:null};
+   this.observations.set(agentId,observed);return;
+  }
+  const candidates=Object.values(this.entries).filter(e=>e.agentId===agentId&&['dispatching','queued','delivered','uncertain'].includes(e.status)&&at>=Date.parse(e.createdAt));
+  const matchesTurn=e=>e.matchedAt&&at>=Date.parse(e.matchedAt)&&(turnId?e.matchedTurnId===turnId:observed.turnId?e.matchedTurnId===observed.turnId:!e.matchedTurnId&&e.matchedUserKey===observed.userWindow);
+  if(record.type==='event_msg'&&['task_complete','turn_aborted'].includes(payload.type)){
+   for(const e of candidates.filter(matchesTurn)){
+    if(payload.type==='turn_aborted'){
+     e.status='failed';e.reply='The Codex turn was interrupted. Check the original chat before deciding whether to retry.';
+    }else{
+     setReply(e,payload.last_agent_message);e.repliedAt=e.finalObservedAt&&Date.parse(e.finalObservedAt)<=at?e.finalObservedAt:record.timestamp;e.completionAt=record.timestamp;
+    }
+    e.dirty=true;
+   }
+   // An unrelated untagged ending establishes no observation boundary. In
+   // particular it cannot suppress an earlier valid user record during replay.
+   const closesObserved=turnId?turnId===observed.turnId:!!observed.turnId||!!observed.userWindow;
+   if(closesObserved&&at>=observed.turnAt){observed={turnId:null,turnAt:at,userWindow:null};this.observations.set(agentId,observed);}
+   return;
+  }
+  const text=recordText(record);if(!text||at<observed.turnAt)return;
+  if(text.role==='user'){
+   const prompt=text.text.trim();if(!prompt)return;
+   if(turnId&&turnId!==observed.turnId)observed={turnId,turnAt:at,userWindow:null};
+   const key=typeof payload.id==='string'?`item:${payload.id}`:Number.isFinite(record.ordinal)?`ordinal:${record.ordinal}`:`${record.type}:${record.timestamp}`;
+   const existing=Object.values(this.entries).find(e=>e.agentId===agentId&&e.prompt.trim()===prompt&&(e.matchedUserKey===key||e.matchedRecordKeys?.includes(key)));
+   if(existing){observed.userWindow=existing.matchedUserKey;this.observations.set(agentId,observed);return;}
+   // Older logs may contain both event_msg and response_item for one input.
+   // Each representation can bind once, rather than consuming the next copy of
+   // an identical queued prompt. Separate same-kind items remain distinct.
+   const mirror=observed.turnId&&candidates.find(e=>e.matchedTurnId===observed.turnId&&e.prompt.trim()===prompt&&e.matchedRecordTypes&&!e.matchedRecordTypes.includes(record.type));
+   if(mirror){mirror.matchedRecordKeys.push(key);mirror.matchedRecordTypes.push(record.type);mirror.dirty=true;observed.userWindow=mirror.matchedUserKey;this.observations.set(agentId,observed);return;}
+   observed.userWindow=key;this.observations.set(agentId,observed);
+   const e=candidates.filter(e=>!e.matchedAt&&e.prompt.trim()===prompt).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0];
+   if(e){e.matchedAt=record.timestamp;e.deliveredAt=record.timestamp;e.matchedTurnId=observed.turnId;e.matchedUserKey=key;e.matchedRecordKeys=[key];e.matchedRecordTypes=[record.type];e.status='delivered';e.dirty=true;}
+  }else if(text.role==='assistant'){
+   // Keep the final-answer time, but wait for the matching task_complete before
+   // issuing a completion receipt. That exact timestamp joins the durable output.
+   for(const e of candidates.filter(matchesTurn)){e.finalObservedAt=record.timestamp;e.dirty=true;}
   }
  }
- receipt(e){return {id:e.id,status:e.status,reply:e.reply||null,pickedUpAt:e.pickedUpAt,queuedAt:e.queuedAt,deliveredAt:e.deliveredAt,repliedAt:e.repliedAt};}
+ receipt(e){return {id:e.id,status:e.status,reply:e.replyStorageError||e.reply||null,pickedUpAt:e.pickedUpAt,queuedAt:e.queuedAt,deliveredAt:e.deliveredAt,repliedAt:e.repliedAt,completionAt:e.completionAt};}
  flushReceipts(){
   if(this.receiptTask)return this.receiptTask;
   if(!this.receiptBackoff.ready())return Promise.resolve();

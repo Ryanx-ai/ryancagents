@@ -93,3 +93,4 @@
 .boardEmpty>span { display:block; text-align:center; margin-top:5px; font-size:22px; opacity:.5; }
 .chalk { position:absolute; height:3px; width:18px; bottom:-3px; right:12px; background:#e9e4cf; transform:rotate(-4deg); box-shadow:-25px 0 #b0c2ac; }
 @media(max-height:660px) { .blackboard { padding:6px 7px 8px; border-width:4px; }.boardTitle { font-size:11px; padding-bottom:3px; }.boardPapers { gap:5px; padding-top:6px; }.boardPaper { padding:4px; font-size:8px; -webkit-line-clamp:2; } }
+.unfinishedCount { min-width:16px;padding:2px 4px;border-radius:4px;background:#e6bf8330;color:#ffdfac;font-size:9px;font-weight:600;text-align:center; }

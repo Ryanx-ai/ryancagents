@@ -38,10 +38,10 @@ test('a stale in-flight receipt cannot overwrite a completed reply',async()=>{
  await Promise.all([update(f,s=>saveOfficeReceipt(s,'one',{status:'replied',reply:'Final result',repliedAt:'2026-11-26T10:00:00Z'})),update(f,s=>saveOfficeReceipt(s,'one',{status:'queued',reply:null}))]);
  assert.equal(f.state.messages[0].status,'replied');assert.equal(f.state.messages[0].reply,'Final result');
 });
-test('expired history is pruned without dropping old undelivered commands',async()=>{
+test('old terminal and undelivered history are both retained through later writes',async()=>{
  const old=new Date(Date.now()-8*86400000).toISOString();
  const f=fixture(newOfficeState([message('pending',{createdAt:old}),message('queued',{createdAt:old,status:'queued'}),message('done',{createdAt:old,status:'replied'})]));
- await update(f,s=>queueOfficeMessage(s,message('new')));assert.deepEqual(f.state.messages.map(m=>m.id),['pending','queued','new']);
+ await update(f,s=>queueOfficeMessage(s,message('new')));assert.deepEqual(f.state.messages.map(m=>m.id),['pending','queued','done','new']);
 });
 test('missing migration state fails closed rather than accepting an empty replacement',async()=>{
  const f=fixture(null);await assert.rejects(update(f,s=>queueOfficeMessage(s,message('one'))),e=>e.code==='STORAGE_MIGRATION_REQUIRED');assert.equal(f.writes,0);

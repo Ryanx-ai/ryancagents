@@ -61,3 +61,5 @@
  .review-agents svg{display:none}
  .review-item{padding:14px}
 }
+.review-load-state{display:flex;align-items:center;gap:10px;padding:11px 12px;margin-bottom:12px;border:1px solid #e1bd8044;border-radius:7px;color:#e7d0ac;font-size:12px;line-height:1.5}.review-load-state>span{flex:1}.review-load-state button{display:flex;align-items:center;gap:4px;color:#f2d5a8}
+.review-output-note{font-size:11px;line-height:1.5;color:#b9c7cf;margin:8px 0}

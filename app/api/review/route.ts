@@ -1,7 +1,7 @@
 import {NextResponse} from 'next/server';
 import {authorized,sameOrigin,botCheckResponse} from '../../../lib/server';
 import {readJSON,readOfficeStateConditional,acknowledgeOfficeReview,storageErrorResponse} from '../../../lib/storage';
-import {completionKey,knownCompletion,reviewWatermarks} from '../../../lib/completions.mjs';
+import {completionKey,reviewWatermarks} from '../../../lib/completions.mjs';
 const headers={'Cache-Control':'private, no-store'};
 export const dynamic='force-dynamic';
 export async function GET(req:Request){
@@ -21,8 +21,13 @@ export async function POST(req:Request){
  const key=typeof data?.completedAt==='string'?completionKey(data.agentId,data.completedAt):null;
  if(!key)return NextResponse.json({error:'Invalid review'},{status:400,headers});
  try{
-  const snapshot=await readJSON('office/snapshot.json');
-  if(!knownCompletion(snapshot,data.agentId,data.completedAt))return NextResponse.json({error:'This completion is no longer in the activity list. Refresh and review the latest result.'},{status:409,headers});
-  return NextResponse.json(await acknowledgeOfficeReview(key),{headers});
+  try{return NextResponse.json(await acknowledgeOfficeReview(key),{headers});}
+  catch(error){
+   if((error as {code?:string})?.code!=='COMPLETION_NOT_FOUND')throw error;
+   // Compatibility for a completion observed just before the archive arrives.
+   // Durable reviews need only the state CAS, never an extra snapshot read.
+   const snapshot=await readJSON('office/snapshot.json');
+   return NextResponse.json(await acknowledgeOfficeReview(key,snapshot),{headers});
+  }
  }catch(error){return storageErrorResponse(error,'Could not save review. Try again shortly.');}
 }

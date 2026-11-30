@@ -20,6 +20,7 @@
   background: rgb(241 223 188 / 12%);
   color: #ffe6b8;
 }
+.unfinishedCount { position:absolute;left:-4px;bottom:-3px;z-index:4;min-width:18px;padding:2px 4px;border:1px solid #ac8554;border-radius:5px;background:#e5bf85;color:#26323c;font-size:10px;font-weight:700;line-height:1.1; }
 
 .addAgent {
   opacity: 1;

@@ -65,7 +65,7 @@ function Monitor({x,y,agentId,color,active=false,kind='worker'}:{x:number;y:numb
  </g>;
 }
 
-function Actor({agent,index,state,mode,pendingReview,online,selected,onSelect,onProfile,paused}:{agent:typeof agents[number];index:number;state:AgentState;mode:string;pendingReview:boolean;online:boolean;selected:boolean;onSelect:()=>void;onProfile:()=>void;paused:boolean}) {
+function Actor({agent,index,state,mode,pendingCount,online,selected,onSelect,onProfile,paused}:{agent:typeof agents[number];index:number;state:AgentState;mode:string;pendingCount:number;online:boolean;selected:boolean;onSelect:()=>void;onProfile:()=>void;paused:boolean}) {
  const {home,floor}=places[agent.id];
  const [x,setX]=useState(home);const [ambient,setAmbient]=useState('idle');
  const [walkDuration,setWalkDuration]=useState(4200);
@@ -92,16 +92,16 @@ function Actor({agent,index,state,mode,pendingReview,online,selected,onSelect,on
  const pose=celebrating?'celebrate':mode==='attention'?'attention':mode==='working'?'working':ambient;
  const bubble=activityBubble(state,online);
  return <div ref={actor} className={`world-ryan ${styles.actor} ${floor} ${agent.id} ${visualMode} ${mode==='review'&&!celebrating?'settled-review':''} ${selected?'selected':''}`} style={{left:`${x}%`,'--agent-color':agent.color,'--walk-duration':`${walkDuration}ms`,'--sprite-duration':pose==='idle'?'2.4s':pose.startsWith('walk')?'.85s':'1.2s'} as React.CSSProperties} role="group" aria-label={agent.name} data-pose={pose} data-floor={floor}>
-  <button type="button" className={styles.chatHit} onClick={onSelect} aria-label={`Talk to ${agent.name}${mode==='attention'?', needs attention':pendingReview?', ready for review':''}`}/>
+  <button type="button" className={styles.chatHit} onClick={onSelect} aria-label={`Talk to ${agent.name}${mode==='attention'?', needs attention':''}${pendingCount?`, ${pendingCount} unfinished task${pendingCount===1?'':'s'}`:''}`}/>
   {mode==='attention'&&<span className="attention-marker" aria-label="Needs attention">!</span>}
   {celebrating&&<><span className="yay-marker">yay!</span><span className="confetti" aria-hidden="true">{Array.from({length:8},(_,i)=><i key={i} style={{'--i':i} as React.CSSProperties}/>)}</span></>}
-  {pendingReview&&!celebrating&&mode!=='attention'&&mode!=='working'&&<span className="review-marker" aria-label="Ready for review">★</span>}
+  {pendingCount>0&&!celebrating&&mode!=='attention'&&mode!=='working'&&<span className="review-marker" aria-label={`${pendingCount} unfinished task${pendingCount===1?'':'s'}`}>★</span>}
   {bubble&&<span className="thought-bubble" role="status"><span className="bubble-text">{bubble}</span></span>}
   <span className="sprite-shadow"/><Ryan status={state.status} size={112} pose={pose} still={paused} agentId={agent.id}/>
-  <span className={`actor-name ${styles.nameplate}`}><i aria-hidden="true"/><span>{agent.name}</span><button type="button" className={styles.profileButton} onClick={onProfile} aria-label={`View ${agent.name} profile`} aria-haspopup="dialog" title={`View ${agent.name} profile`}><span aria-hidden="true">i</span></button></span>
+  <span className={`actor-name ${styles.nameplate}`}><i aria-hidden="true"/><span>{agent.name}</span>{pendingCount>0&&<span className={styles.unfinishedCount} aria-label={`${pendingCount} unfinished task${pendingCount===1?'':'s'}`}>{pendingCount}</span>}<button type="button" className={styles.profileButton} onClick={onProfile} aria-label={`View ${agent.name} profile`} aria-haspopup="dialog" title={`View ${agent.name} profile`}><span aria-hidden="true">i</span></button></span>
  </div>;
 }
-export default function Office({states,selected,onSelect,onProfile,night,onNightChange,paused,reviewed,online=true,boardNotes=[],boardDay='',onBoard}:{states:AgentState[];selected:AgentId|null;onSelect:(id:AgentId)=>void;onProfile:(id:AgentId)=>void;night:boolean;onNightChange:(night:boolean)=>void;paused:boolean;reviewed:Record<string,string>;online?:boolean;boardNotes?:BoardNote[];boardDay?:string;onBoard?:()=>void}) {
+export default function Office({states,selected,onSelect,onProfile,night,onNightChange,paused,reviewed,pendingCounts,online=true,boardNotes=[],boardDay='',onBoard}:{states:AgentState[];selected:AgentId|null;onSelect:(id:AgentId)=>void;onProfile:(id:AgentId)=>void;night:boolean;onNightChange:(night:boolean)=>void;paused:boolean;reviewed:Record<string,string>;pendingCounts?:Partial<Record<AgentId,number>>;online?:boolean;boardNotes?:BoardNote[];boardDay?:string;onBoard?:()=>void}) {
  const camera=useRef<HTMLDivElement>(null);
  const boardDate=boardDay?new Intl.DateTimeFormat('en-SG',{timeZone:'Asia/Singapore',day:'numeric',month:'short'}).format(new Date(`${boardDay}T00:00:00+08:00`)):'';
  useEffect(()=>{if(selected&&camera.current){const el=camera.current;el.scrollTo({left:el.scrollWidth*places[selected].home/100-el.clientWidth/2,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}},[selected]);
@@ -116,7 +116,7 @@ export default function Office({states,selected,onSelect,onProfile,night,onNight
    {(['scheduler','outreach','contacts','proposal'] as const).map(id=><Monitor key={id} x={places[id].home*11} y={598} agentId={id} color={agents.find(a=>a.id===id)!.color} active={working(id)}/>)}
   </svg>
   {onBoard&&<button type="button" className={styles.blackboard} onClick={onBoard} aria-label={`Open today's blackboard${boardDate?`, ${boardDate}, Singapore time`:''}${boardNotes.length?`, ${boardNotes.filter(note=>!note.done).length} open notes`:''}`} aria-haspopup="dialog"><span className={styles.boardTitle}>Today {boardDate&&<time dateTime={boardDay}>{boardDate}</time>}</span><span className={styles.boardPapers}>{boardNotes.slice(0,4).map((note,i)=><span key={note.id} className={`${styles.boardPaper} ${note.done?styles.paperDone:''}`} style={{'--paper-tilt':`${i%2?3:-3}deg`,'--paper-color':({yellow:'#f0d98f',peach:'#eab9a0',mint:'#bbd3b0',blue:'#b7cfdc',lavender:'#cfc0dc'} as Record<string,string>)[note.color||'yellow']||'#f0d98f'} as React.CSSProperties}>{note.calendar&&<span className={styles.boardPaperTime}>{note.calendar.allDay?'All day':boardTimeLabel(note.calendar.start)}</span>}<span className={styles.boardPaperText}>{note.title}</span></span>)}{!boardNotes.length&&<span className={styles.boardEmpty}>Pin a note <span>+</span></span>}</span><span className={styles.chalk}/></button>}
-  {agents.map((agent,index)=>{const state=states.find(a=>a.id===agent.id)||emptyAgents.find(a=>a.id===agent.id)!;return <Actor key={agent.id} agent={agent} index={index} state={state} mode={avatarMode(state,reviewed,online)} pendingReview={needsReview(state,reviewed)} online={online} selected={selected===agent.id} onSelect={()=>onSelect(agent.id)} onProfile={()=>onProfile(agent.id)} paused={paused}/>;})}
+  {agents.map((agent,index)=>{const state=states.find(a=>a.id===agent.id)||emptyAgents.find(a=>a.id===agent.id)!;return <Actor key={agent.id} agent={agent} index={index} state={state} mode={avatarMode(state,reviewed,online)} pendingCount={pendingCounts?(pendingCounts[agent.id]||0):(needsReview(state,reviewed)?1:0)} online={online} selected={selected===agent.id} onSelect={()=>onSelect(agent.id)} onProfile={()=>onProfile(agent.id)} paused={paused}/>;})}
   <div className="world-vignette"/>
  </div></div>;
 }

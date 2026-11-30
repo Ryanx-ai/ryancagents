@@ -1,0 +1,18 @@
+import type {AgentId,AgentState} from './model';
+export type ChatMessage={id:string;agentId:AgentId;prompt:string;status:string;reply?:string;createdAt:string;completionAt?:string;repliedAt?:string;deliveredAt?:string;queuedAt?:string;pickedUpAt?:string};
+export type ChatOutput={id:string;agentId:AgentId;at:string;title:string;result:string;kind:'completed'|'waiting';messageId?:string};
+export type ChatCompletion={id:string;agentId:AgentId;completedAt:string;title:string;result?:string|null;current:boolean;done:boolean;kind?:'completed'|'waiting'};
+export type ChatEntry={id:string;agentId:AgentId;kind:'prompt'|'output';at:string;text:string;messageId?:string;status?:string;outputKind?:'completed'|'waiting'|'reply';title?:string;completionId?:string;completedAt?:string;done?:boolean};
+export type PromptVisibility='expanded'|'collapsed'|'hidden';
+type Storage=Pick<globalThis.Storage,'getItem'|'setItem'>;
+export const PROMPT_VISIBILITY_KEY:string;
+export const RECENT_CHAT_LIMIT:20;
+export function chatTimeline(agentId:AgentId,messages:ChatMessage[],history:ChatOutput[],completions:ChatCompletion[],current?:AgentState|null,expired?:Record<string,boolean>):ChatEntry[];
+export function globalChatTimeline(messages:ChatMessage[],history:ChatOutput[],completions?:ChatCompletion[],states?:AgentState[],expired?:Record<string,boolean>):ChatEntry[];
+export function chatHistoryViews(agentId:AgentId,messages:ChatMessage[],history:ChatOutput[],completions:ChatCompletion[],states:AgentState[],expired?:Record<string,boolean>):{all:ChatEntry[];recent:ChatEntry[];archive:ChatEntry[]};
+export function taskActivityRows(completions:ChatCompletion[],states:AgentState[],online?:boolean):{id:string;agentId:AgentId;at:string;title:string;kind:'completed'|'attention';done:boolean;completionId?:string}[];
+export function currentAttentionText(state:AgentState,history:(ChatOutput|ChatCompletion)[]):string;
+export function unfinishedByAgent(rows:ChatCompletion[]):Partial<Record<AgentId,number>>;
+export function parsePromptVisibility(raw:string|null):Record<string,PromptVisibility>;
+export function readPromptVisibility(storage:Storage):{prompts:Record<string,PromptVisibility>|null;error:string|null};
+export function savePromptVisibility(storage:Storage,id:string,mode:PromptVisibility):{prompts:Record<string,PromptVisibility>|null;error:string|null};

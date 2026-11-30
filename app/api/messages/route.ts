@@ -2,6 +2,7 @@ import {NextResponse} from 'next/server';
 import {authorized,bridgeAuthorized,sameOrigin,botCheckResponse} from '../../../lib/server';
 import {readJSON,readOfficeStateConditional,enqueueOfficeMessage,recordOfficeReceipt,storageErrorResponse} from '../../../lib/storage';
 import {commandInput} from '../../../lib/game-state.mjs';
+import {officeCompletions,OFFICE_RETENTION} from '../../../lib/office-store.mjs';
 const headers={'Cache-Control':'private, no-store'};
 export const dynamic='force-dynamic';
 export async function GET(req:Request) {
@@ -18,7 +19,7 @@ export async function GET(req:Request) {
    return NextResponse.json({revision:state.queueRevision,messages:state.messages.filter(m=>m.status==='pending')},{headers:responseHeaders});
   }
   const messages=[...state.messages].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
-  return NextResponse.json({messages:bridge?messages.filter(m=>!['replied','failed','uncertain','expired'].includes(m.status)):messages.slice(-50)},{headers:responseHeaders});
+  return NextResponse.json({messages:bridge?messages.filter(m=>!['replied','failed','uncertain','expired'].includes(m.status)):messages,...(!bridge?{completions:officeCompletions(state),expired:state.expired||{},retention:OFFICE_RETENTION}:{})},{headers:responseHeaders});
  }catch(error){return storageErrorResponse(error,'Messages unavailable. Retrying shortly.');}
 }
 export async function POST(req:Request) {
@@ -38,8 +39,8 @@ export async function POST(req:Request) {
 export async function PATCH(req:Request) {
  if(!bridgeAuthorized(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
  let data;try{data=await req.json();}catch{return NextResponse.json({error:'Invalid receipt'},{status:400,headers});}
- if(!/^\d{8}-[a-f0-9-]{36}$/.test(data.id)||!['planning','queued','delivered','replied','failed','uncertain','expired'].includes(data.status)||typeof(data.reply??'')!=='string'||(data.reply||'').length>12000)return NextResponse.json({error:'Invalid receipt'},{status:400,headers});
- const timings:Record<string,string>={};for(const field of ['pickedUpAt','queuedAt','deliveredAt','repliedAt'])if(data[field]!=null){if(typeof data[field]!=='string'||!Number.isFinite(Date.parse(data[field]))||Date.parse(data[field])>Date.now()+60000)return NextResponse.json({error:'Invalid receipt timing'},{status:400,headers});timings[field]=data[field];}
+ if(!/^\d{8}-[a-f0-9-]{36}$/.test(data.id)||!['planning','queued','delivered','replied','failed','uncertain','expired'].includes(data.status)||typeof(data.reply??'')!=='string'||Buffer.byteLength(data.reply||'')>1024*1024)return NextResponse.json({error:'Invalid receipt or output exceeds 1 MiB.'},{status:400,headers});
+ const timings:Record<string,string>={};for(const field of ['pickedUpAt','queuedAt','deliveredAt','repliedAt','completionAt'])if(data[field]!=null){if(typeof data[field]!=='string'||!Number.isFinite(Date.parse(data[field]))||Date.parse(data[field])>Date.now()+60000)return NextResponse.json({error:'Invalid receipt timing'},{status:400,headers});timings[field]=data[field];}
  try{await recordOfficeReceipt(data.id,{status:data.status,reply:data.reply||null,...timings,updatedAt:new Date().toISOString()});return NextResponse.json({ok:true},{headers});}
  catch(error){return storageErrorResponse(error,'Receipt storage unavailable. The Mac will retry.');}
 }
