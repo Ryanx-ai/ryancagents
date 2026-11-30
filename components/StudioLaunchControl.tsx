@@ -6,7 +6,7 @@ import {PROPOSAL_STUDIO_LAUNCHER} from '../lib/manager-resources';
 import {STUDIO_URL,STUDIO_LAUNCH_MESSAGES,createStudioLaunchController,isMacDeviceHint,type StudioLaunchController,type StudioLaunchState,type StudioPendingWindow,type StudioRequest} from '../lib/studio-launch-client.mjs';
 import styles from './StudioLaunchControl.module.css';
 
-type Props={request:StudioRequest;disabled?:boolean;compact?:boolean;isAuthorized?:()=>boolean};
+type Props={request:StudioRequest;disabled?:boolean;compact?:boolean;isAuthorized?:()=>boolean;label?:string};
 const initial:StudioLaunchState={phase:'idle',reason:null,opened:false};
 
 function pendingStudioWindow(isAuthorized:()=>boolean):StudioPendingWindow|null{
@@ -20,7 +20,7 @@ function pendingStudioWindow(isAuthorized:()=>boolean):StudioPendingWindow|null{
  };
 }
 
-export default function StudioLaunchControl({request,disabled=false,compact=false,isAuthorized=()=>true}:Props){
+export default function StudioLaunchControl({request,disabled=false,compact=false,isAuthorized=()=>true,label='Proposal Studio'}:Props){
  const [state,setState]=useState<StudioLaunchState>(initial),[macHint,setMacHint]=useState<boolean|null>(null);
  const controller=useRef<StudioLaunchController|null>(null),allowed=useRef(isAuthorized),disabledRef=useRef(disabled);
  allowed.current=isAuthorized;disabledRef.current=disabled;
@@ -38,7 +38,7 @@ export default function StudioLaunchControl({request,disabled=false,compact=fals
  return <div className={`${styles.control} ${compact?styles.compact:styles.full} ${state.phase!=='idle'?styles.active:''}`}>
   <div className={styles.main}>
    <IntegrationLogo name="studio" size={compact?20:25} decorative/>
-   <div className={styles.title}><strong>Proposal Studio</strong><span role="status">{phaseLabel}</span></div>
+   <div className={styles.title}><strong>{label}</strong><span role="status">{phaseLabel}</span></div>
    <button type="button" className={styles.launch} disabled={disabled||macHint===null||busy} onClick={launch} aria-label={macHint===false?'How to open Proposal Studio on the Mac':ready?'Check, launch and open Proposal Studio':'Launch and open Proposal Studio'}>{busy?<LoaderCircle size={15} className={styles.spin}/>:macHint===false?<ArrowUpRight size={15}/>:<span>{ready?'Open':state.phase==='unavailable'?'Retry':'Launch'}</span>}</button>
   </div>
   {message&&<p className={styles.message} role="status">{message}</p>}

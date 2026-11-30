@@ -1,6 +1,6 @@
 import type {IntegrationName} from '../components/IntegrationLogo';
 
-export type ManagerResource={id:string;label:string;href:string;icon:IntegrationName|'calculator'|'quotations';local?:boolean};
+export type ManagerResource={id:string;label:string;href:string;icon:IntegrationName|'calculator'|'quotations'|'link';local?:boolean};
 export const MANAGER_RESOURCES:readonly ManagerResource[]=[
  {id:'email',label:'Email',href:'https://mail.google.com/mail/u/0/#inbox/QgrcJHsTfQgVhPpLPrVHnRZDGDtCSPZpqWl',icon:'gmail'},
  {id:'calendar',label:'Work Calendar',href:'https://calendar.google.com/calendar/u/0/r?authuser=ryanchin%40verticalinstitute.com',icon:'calendar'},

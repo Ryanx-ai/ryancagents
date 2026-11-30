@@ -1,0 +1,16 @@
+import type {ManagerResource} from './manager-resources';
+type Link={id:string;label:string;href:string};
+export type ManagerPreferences={version:1;collapsed:boolean;hidden:string[];edits:Record<string,{label:string;href?:string}>;added:Link[]};
+export type RemovedManagerPin={resource:Link;builtin:boolean;index:number};
+export type ManagerResourceChange={type:'collapse';collapsed:boolean}|{type:'add';resource:Link}|{type:'edit';id:string;label:string;href:string;expected:{label:string;href:string}}|{type:'remove';id:string;expected:{label:string;href:string}}|{type:'restore';removed:RemovedManagerPin};
+type Storage=Pick<globalThis.Storage,'getItem'|'setItem'>;
+export const MANAGER_RESOURCE_KEY:string;
+export const MAX_CUSTOM_MANAGER_LINKS:40;
+export function managerResourceLabel(value:unknown):string;
+export function managerResourceUrl(value:unknown):string;
+export function emptyManagerPreferences():ManagerPreferences;
+export function parseManagerPreferences(raw:string|null,defaults:readonly ManagerResource[]):ManagerPreferences;
+export function resolveManagerResources(preferences:ManagerPreferences,defaults:readonly ManagerResource[]):ManagerResource[];
+export function readManagerPreferences(storage:Storage,defaults:readonly ManagerResource[]):ManagerPreferences;
+export function changeManagerPreferences(storage:Storage,defaults:readonly ManagerResource[],change:ManagerResourceChange):{preferences:ManagerPreferences;undo?:RemovedManagerPin};
+export function changeManagerPreferencesLocked(storage:Storage,defaults:readonly ManagerResource[],change:ManagerResourceChange,options?:{locks?:Pick<LockManager,'request'>;signal?:AbortSignal;canWrite?:()=>boolean}):Promise<{preferences:ManagerPreferences;undo?:RemovedManagerPin}>;

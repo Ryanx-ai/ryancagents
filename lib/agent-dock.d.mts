@@ -1,0 +1,12 @@
+export type AgentDockPreferences={version:1;order:string[];collapsed:boolean};
+export type AgentDockChange={type:'collapse';collapsed:boolean}|{type:'move';id:string;beforeId:string|null};
+export type AgentDockStorage=Pick<Storage,'getItem'|'setItem'>;
+export const AGENT_DOCK_KEY:string;
+export const DOCK_QUICKLINK_COUNT:number;
+export function defaultAgentDock(knownIds:readonly string[]):AgentDockPreferences;
+export function parseAgentDock(raw:string|null,knownIds:readonly string[]):AgentDockPreferences;
+export function readAgentDock(knownIds:readonly string[],storage?:AgentDockStorage):{preferences:AgentDockPreferences;error:string|null};
+export function moveDockAgent(order:readonly string[],id:string,beforeId:string|null):string[];
+export function saveAgentDock(change:AgentDockChange,knownIds:readonly string[],storage?:AgentDockStorage):AgentDockPreferences;
+export function dockPointerIntent(gesture:{pointerType:string;elapsed:number;distance:number}):'pending'|'scroll'|'drag';
+export function createDockClickGuard():{pointerDown:()=>void;suppress:()=>void;shouldOpen:(clickDetail:number)=>boolean};

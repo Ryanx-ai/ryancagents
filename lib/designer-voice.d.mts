@@ -10,4 +10,6 @@ export type VoiceRecognizer={
 export type DesignerVoiceController={start:()=>boolean;stop:()=>void;cancel:()=>void;setTranscript:(text:string)=>boolean;dispose:()=>void;getState:()=>VoiceState};
 export const MAX_VOICE_CHARS:number;
 export const VOICE_TIMEOUTS:Readonly<{startup:number;clip:number;stopping:number}>;
+export type VoiceAvailability='supported'|'unsupported'|'insecure'|'blocked';
+export function designerVoiceAvailability(browser:{isSecureContext?:boolean;SpeechRecognition?:unknown;webkitSpeechRecognition?:unknown}|null,document?:object|null):VoiceAvailability;
 export function createDesignerVoiceController(options:{createRecognizer:()=>VoiceRecognizer;onChange?:(state:VoiceState)=>void;setTimeout?:(callback:()=>void,ms:number)=>any;clearTimeout?:(timer:any)=>void;lang?:string}):DesignerVoiceController;

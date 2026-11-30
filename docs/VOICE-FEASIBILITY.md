@@ -1,5 +1,11 @@
 # Designer voice input experiment
 
+## Sweep, 30 November 2026
+
+The deployment policy now permits microphone input for HQ's own origin (`microphone=(self)`); camera and location remain blocked. This removes the previous blanket denial, without granting microphone permission or starting capture. Browser and operating-system permission still require the user's action. The policy API is checked when available, with a clear blocked-state message. MDN specifically documents microphone-policy enforcement for `getUserMedia`; behavior of each browser's speech service still needs physical-device testing. [Microphone policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Permissions-Policy/microphone)
+
+The sweep also covers recognizer-construction/setup failures, disabled/unsupported focus, cancellation and late events, and insertion into a prompt that has changed. `Use text` now gets an explicit acceptance result from the latest draft; rejection keeps the transcript available instead of dismissing it. Sixteen voice lifecycle/capability regressions and three draft regressions pass. Browser UI checks confirmed opening/canceling voice leaves typed text intact and does not submit a prompt. No microphone was activated. Real recognition, accuracy, permissions and latency remain unverified.
+
 Research rechecked 27 November 2026. The Designer-only trial is implemented with browser controls and an injectable recognition controller. Eleven simulated lifecycle tests and browser UI/scope checks pass. Actual microphone recognition and physical-device latency remain **unverified**; no microphone was activated during these checks.
 
 Browser dictation is feasible as an optional input for **Designer Ryan only**. The trial uses: **Start → Stop → edit transcript → Use text → existing Send**. It fills a draft, never sends automatically. No paid transcription backend, new API key, audio Blob, recording archive, wake word or spoken reply is needed. Other agents keep their existing text input.

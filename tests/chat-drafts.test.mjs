@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clearSubmittedDraft} from '../lib/chat-drafts.mjs';
+import {clearSubmittedDraft,appendVoiceDraft} from '../lib/chat-drafts.mjs';
 
 test('a send acknowledgement clears only the exact submitted draft',()=>{
  const submitted='  Review this proposal  ';
@@ -19,4 +19,14 @@ test('typing or replacing a draft during an in-flight send survives its late ack
  acknowledge();await pending;
  assert.equal(drafts.proposal,'Review this proposal\nAlso check the pricing');
  assert.equal(drafts.manager,'Summarize today');
+});
+
+
+test('voice insertion uses the latest draft, preserves other agents and declines overflow without changing text',()=>{
+ const drafts={designer:'Existing edit',manager:'Manager draft'};
+ assert.deepEqual(appendVoiceDraft(drafts,'Voice text'),{designer:'Existing edit\nVoice text',manager:'Manager draft'});
+ assert.equal(appendVoiceDraft({designer:'x'.repeat(3999)},'y'),null);
+ assert.equal(appendVoiceDraft({designer:'x'.repeat(3998)},'y').designer.length,4000);
+ assert.equal(appendVoiceDraft(drafts,'   '),null);
+ assert.deepEqual(drafts,{designer:'Existing edit',manager:'Manager draft'});
 });

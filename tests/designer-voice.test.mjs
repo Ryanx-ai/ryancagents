@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDesignerVoiceController,MAX_VOICE_CHARS,VOICE_TIMEOUTS} from '../lib/designer-voice.mjs';
+import {readFile} from 'node:fs/promises';
+import {createDesignerVoiceController,designerVoiceAvailability,MAX_VOICE_CHARS,VOICE_TIMEOUTS} from '../lib/designer-voice.mjs';
 
-function harness({startThrows=false,stopThrows=false}={}){
+function harness({startThrows=false,stopThrows=false,configureThrows=false}={}){
  let now=0,next=0;const timers=new Map(),recognizers=[],changes=[];
  const controller=createDesignerVoiceController({
-  createRecognizer(){const recognizer={starts:0,stops:0,aborts:0,start(){this.starts++;if(startThrows)throw new Error('start failed');},stop(){this.stops++;if(stopThrows)throw new Error('stop failed');},abort(){this.aborts++;}};recognizers.push(recognizer);return recognizer;},
+  createRecognizer(){const recognizer={starts:0,stops:0,aborts:0,start(){this.starts++;if(startThrows)throw new Error('start failed');},stop(){this.stops++;if(stopThrows)throw new Error('stop failed');},abort(){this.aborts++;}};if(configureThrows)Object.defineProperty(recognizer,'lang',{set(){throw new Error('Unsupported setting');}});recognizers.push(recognizer);return recognizer;},
   onChange:state=>changes.push(state),
   setTimeout(callback,delay){const id=++next;timers.set(id,{at:now+delay,callback});return id;},
   clearTimeout:id=>timers.delete(id),
@@ -120,4 +121,57 @@ test('the interim character limit does not split an emoji surrogate pair',()=>{
  assert.equal(h.controller.getState().interim,'');
  assert.equal(h.controller.getState().phase,'stopping');
  assert.ok(!/[\uD800-\uDBFF]$/.test(h.controller.getState().transcript));
+});
+
+test('capability detection never constructs a recognizer and distinguishes an explicit microphone policy block',()=>{
+ let constructions=0;class Recognition{constructor(){constructions++;}}
+ const browser={isSecureContext:true,SpeechRecognition:Recognition};
+ assert.equal(designerVoiceAvailability(null),'insecure');
+ assert.equal(designerVoiceAvailability({isSecureContext:true}),'unsupported');
+ assert.equal(designerVoiceAvailability({...browser,isSecureContext:false}),'insecure');
+ assert.equal(designerVoiceAvailability(browser),'supported');
+ assert.equal(designerVoiceAvailability({isSecureContext:true,webkitSpeechRecognition:Recognition}),'supported');
+ assert.equal(designerVoiceAvailability({...browser,SpeechRecognition:{}}),'unsupported');
+ const blocked={features:()=>['microphone','camera'],allowsFeature:()=>false};
+ assert.equal(designerVoiceAvailability(browser,{permissionsPolicy:blocked}),'blocked');
+ assert.equal(designerVoiceAvailability(browser,{featurePolicy:blocked}),'blocked');
+ assert.equal(designerVoiceAvailability(browser,{permissionsPolicy:{...blocked,allowsFeature:()=>true}}),'supported');
+ assert.equal(designerVoiceAvailability(browser,{featurePolicy:{...blocked,features:()=>['camera']}}),'supported','an unknown feature returning false is not evidence of a block');
+ assert.equal(designerVoiceAvailability(browser,{featurePolicy:{features(){throw new Error('not implemented');}}}),'supported');
+ assert.equal(constructions,0);
+});
+
+test('a browser configuration exception fails cleanly rather than leaving recording stuck at Starting',()=>{
+ const h=harness({configureThrows:true});
+ assert.equal(h.controller.start(),false);assert.equal(h.controller.getState().phase,'error');
+ assert.match(h.controller.getState().error,/could not be configured/);
+ assert.equal(h.recognition.starts,0);assert.equal(h.recognition.aborts,1);assert.equal(h.timers.size,0);
+ h.controller.cancel();assert.equal(h.controller.getState().phase,'ready');
+});
+
+test('permission denial can retry explicitly without old errors or completed text leaking into the new session',()=>{
+ const h=harness();listen(h);const first=h.recognition;
+ first.onresult(result(['Old completed text',true]));const lateError=first.onerror,lateEnd=first.onend;
+ first.onerror({error:'not-allowed'});assert.equal(h.controller.getState().phase,'error');
+ assert.equal(h.recognizers.length,1);h.advance(120000);assert.equal(h.recognizers.length,1);
+ listen(h);lateError({error:'not-allowed'});lateEnd();
+ assert.equal(h.controller.getState().error,null);assert.equal(h.controller.getState().transcript,'');
+ h.recognition.onresult(result(['Fresh transcript',true]));h.controller.stop();h.recognition.onend();
+ assert.equal(h.controller.getState().phase,'review');assert.equal(h.controller.getState().transcript,'Fresh transcript');
+});
+
+test('silent completion and cancellation during finalization terminate without retaining interim-only text',()=>{
+ const silent=harness();listen(silent);silent.recognition.onresult(result(['Unconfirmed words',false]));silent.recognition.onend();
+ assert.equal(silent.controller.getState().phase,'error');assert.equal(silent.controller.getState().transcript,'');assert.equal(silent.controller.getState().interim,'');
+ const h=harness();listen(h);h.recognition.onresult(result(['Completed words',true]));h.controller.stop();
+ const late=h.recognition.onresult;h.controller.cancel();late(result(['Late finalization',true]));h.advance(120000);
+ assert.equal(h.controller.getState().phase,'ready');assert.equal(h.controller.getState().transcript,'');assert.equal(h.timers.size,0);
+});
+
+test('deployment policy allows same-origin microphone requests while camera and geolocation stay blocked',async()=>{
+ const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
+ const policy=config.headers.find(rule=>rule.source==='/(.*)').headers.find(header=>header.key.toLowerCase()==='permissions-policy').value;
+ assert.match(policy,/(?:^|,)\s*microphone=\(self\)(?:,|$)/);
+ assert.match(policy,/(?:^|,)\s*camera=\(\)(?:,|$)/);
+ assert.match(policy,/(?:^|,)\s*geolocation=\(\)(?:,|$)/);
 });
