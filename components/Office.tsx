@@ -12,10 +12,10 @@ import JennSprite from './JennSprite';
 import dayPlate from '../public/office/ryan-hq-day.webp';
 import nightPlate from '../public/office/ryan-hq-night.webp';
 
-const places:Record<AgentId,{home:number;floor:'upstairs'|'downstairs'|'lounge'}>={
+const places:Record<AgentId,{home:number;floor:'upstairs'|'downstairs'}>={
  scheduler:{home:19,floor:'downstairs'},outreach:{home:39,floor:'downstairs'},contacts:{home:59,floor:'downstairs'},
- manager:{home:29,floor:'upstairs'},designer:{home:69,floor:'upstairs'},jenn:{home:82,floor:'upstairs'},
- proposal:{home:79,floor:'downstairs'},research:{home:16,floor:'lounge'},
+ manager:{home:29,floor:'upstairs'},designer:{home:72,floor:'upstairs'},jenn:{home:89,floor:'upstairs'},
+ proposal:{home:79,floor:'downstairs'},research:{home:55,floor:'upstairs'},
 };
 type RyanProps={status?:Status;size?:number;still?:boolean;pose?:string;manager?:boolean;agentId?:AgentId;palette?:Palette|null;jennOutfit?:JennOutfit};
 export const Ryan=memo(function Ryan(props:RyanProps){return props.agentId==='jenn'?<JennAvatar {...props}/>:<RyanSprite {...props}/>;});
@@ -85,15 +85,15 @@ const Actor=memo(function Actor({agent,index,state,mode,pendingCount,online,sele
   if(paused||hidden){freeze();return;}
   if(!['idle','offline','review'].includes(visualMode)){setX(home);position.current=home;setAmbient('idle');return;}
   if(selected){freeze();return;}
-  const act=()=>{const next=ambientStep(index,sequence.current++,position.current);setWalkDuration(next.duration);setAmbient(next.pose);setX(next.x);position.current=next.x;timer=setTimeout(act,next.duration);};
+  const act=()=>{const next=ambientStep(index,sequence.current++,position.current);const roam=agent.id==='manager'?3:agent.id==='designer'?.5:1.5;const target=Math.max(home-roam,Math.min(home+roam,next.x));setWalkDuration(next.duration);setAmbient(next.pose);setX(target);position.current=target;timer=setTimeout(act,next.duration);};
   const motionChanged=()=>{freeze();if(!reduced.matches)act();};
   if(reduced.matches)freeze();else timer=setTimeout(act,200+index*450);
   reduced.addEventListener('change',motionChanged);
   return()=>{clearTimeout(timer);reduced.removeEventListener('change',motionChanged);};
  },[visualMode,home,index,paused,hidden,selected,agent.id]);
- const pose=agent.id==='research'?'seated':agent.id==='jenn'?'idle':celebrating?'celebrate':mode==='attention'?'attention':mode==='working'?'working':ambient;
+ const pose=agent.id==='research'||agent.id==='jenn'?'idle':celebrating?'celebrate':mode==='attention'?'attention':mode==='working'?'working':ambient;
  const bubble=activityBubble(state,online);
- return <div ref={actor} className={`world-ryan ${styles.actor} ${agent.id==='research'?styles.researchSeat:''} ${floor} ${agent.id} ${visualMode} ${mode==='review'&&!celebrating?'settled-review':''} ${selected?'selected':''}`} style={{left:`${x}%`,'--agent-color':agent.color,'--walk-duration':`${walkDuration}ms`,'--sprite-duration':['idle','seated'].includes(pose)?'2.4s':pose.startsWith('walk')?'.85s':'1.2s'} as React.CSSProperties} role="group" aria-label={agent.name} data-pose={pose} data-floor={floor}>
+ return <div ref={actor} className={`world-ryan ${styles.actor} ${agent.id==='research'?styles.researchSpot:''} ${floor} ${agent.id} ${visualMode} ${mode==='review'&&!celebrating?'settled-review':''} ${selected?'selected':''}`} style={{left:`${x}%`,'--agent-color':agent.color,'--walk-duration':`${walkDuration}ms`,'--sprite-duration':['idle','seated'].includes(pose)?'2.4s':pose.startsWith('walk')?'.85s':'1.2s'} as React.CSSProperties} role="group" aria-label={agent.name} data-pose={pose} data-floor={floor}>
   <button type="button" className={styles.chatHit} onClick={()=>onSelect(agent.id)} aria-label={`Talk to ${agent.name}${mode==='attention'?', needs attention':''}${pendingCount?`, ${pendingCount} unfinished task${pendingCount===1?'':'s'}`:''}`}/>
   {mode==='attention'&&<span className="attention-marker" aria-label="Needs attention">!</span>}
   {celebrating&&<><span className="yay-marker">yay!</span><span className="confetti" aria-hidden="true">{Array.from({length:8},(_,i)=><i key={i} style={{'--i':i} as React.CSSProperties}/>)}</span></>}
@@ -111,7 +111,7 @@ function Office({states,selected,onSelect,onProfile,night,onNightChange,paused,r
  useEffect(()=>{if(selected&&camera.current){const el=camera.current;el.scrollTo({left:el.scrollWidth*places[selected].home/100-el.clientWidth/2,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}},[selected]);
  const working=(id:AgentId)=>states.find(s=>s.id===id)?.status==='working';
  return <div ref={camera} className={`office-camera ${night?'night':'day'} ${paused||hidden?'motion-paused':''}`}><div className="office-world office-world--duplex">
-  <svg className={`world-art ${styles.scene}`} viewBox="0 0 1100 800" preserveAspectRatio="none" role="img" aria-label="A two-storey office. Inbox Ryan, Outreach Ryan, Network Ryan, and Proposal Ryan have four desks downstairs. Manager Ryan and Designer Ryan have desks upstairs. Secretary Jenn idles beside Designer’s desk, away from the clock. Research Ryan sits on the foreground couch.">
+  <svg className={`world-art ${styles.scene}`} viewBox="0 0 1100 800" preserveAspectRatio="none" role="img" aria-label="A two-storey office. Inbox Ryan, Outreach Ryan, Network Ryan, and Proposal Ryan have four desks downstairs. Manager Ryan and Designer Ryan have desks upstairs. Secretary Jenn idles beside Designer’s desk, away from the clock. Research Ryan idles upstairs to Designer’s left, with separate space for each agent.">
    <image href={night?nightPlate.src:dayPlate.src} width="1100" height="800" preserveAspectRatio="none"/>
    <g transform="translate(513 118)"><rect x="-73" y="-11" width="146" height="26" rx="2" fill="#292e34" stroke="#73634c"/><text className="office-sign-lettering" textAnchor="middle" y="6">Ryan HQ</text></g>
    <DigitalClock onNightChange={onNightChange}/>

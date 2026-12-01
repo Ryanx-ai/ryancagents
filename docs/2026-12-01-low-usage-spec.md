@@ -2,7 +2,7 @@
 
 ## Research and branding
 
-Connect the existing Research chat to one visible Research Ryan on the existing couch. Reuse the standard Ryan artwork with a white lab-coat palette and seated/idle pose; no generated artwork or office changes. Preserve all existing chat mappings and seats. The top-left identity uses the existing tethr mark and `tethr agents | Ryan's HQ`.
+Connect the existing Research chat to one visible Research Ryan upstairs to Designer’s left. Reuse the standard Ryan artwork with a white lab-coat palette and original idle pose; no generated artwork or office changes. Preserve all existing chat mappings. Keep upstairs agents separated and restrict walking to non-overlapping ranges. The top-left identity uses the existing tethr mark and `Ryan's HQ`.
 
 ## Browser low power
 

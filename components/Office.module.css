@@ -7,11 +7,13 @@
   --profile-target: 32px;
 }
 
-/* Reuse the idle atlas on the existing couch. Its front edge hides the feet;
-   the source art, proportions and all other agent anchors remain unchanged. */
-.actor.researchSeat:global(.world-ryan) { top:91%; z-index:5; }
-.actor.researchSeat > :global(.ryan-sprite) { clip-path:inset(0 0 12% 0); }
-.actor.researchSeat > :global(.sprite-shadow) { display:none; }
+/* Research's caption sits below his name so it clears the central clock.
+   The fixed upstairs spots and bounded walks keep adjacent actors apart. */
+.actor.researchSpot > :global(.thought-bubble) {
+ top:calc(100% + 47px); bottom:auto; max-width:170px;
+}
+.actor.researchSpot > :global(.thought-bubble)::before { top:-10px; bottom:auto; }
+.actor.researchSpot > :global(.thought-bubble)::after { top:-17px; bottom:auto; }
 
 /* Keep the sprite and position measurements on the original world actor. The
    transparent chat hit area is a sibling of the independent profile button. */
@@ -32,6 +34,7 @@
 
 .actor .nameplate:global(.actor-name) {
   min-height: var(--profile-target);
+  max-width: 170px;
   padding: 0 2px 0 8px;
   gap: 5px;
   z-index: 4;
@@ -100,3 +103,5 @@
 .chalk { position:absolute; height:3px; width:18px; bottom:-3px; right:12px; background:#e9e4cf; transform:rotate(-4deg); box-shadow:-25px 0 #b0c2ac; }
 @media(max-height:660px) { .blackboard { padding:6px 7px 8px; border-width:4px; }.boardTitle { font-size:11px; padding-bottom:3px; }.boardPapers { gap:5px; padding-top:6px; }.boardPaper { padding:4px; font-size:8px; -webkit-line-clamp:2; } }
 .unfinishedCount { min-width:16px;padding:2px 4px;border-radius:4px;background:#e6bf8330;color:#ffdfac;font-size:9px;font-weight:600;text-align:center; }
+
+.nameplate > span:not(.unfinishedCount) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

@@ -3,16 +3,13 @@
 .brand:focus-visible { outline: 2px solid #efc88e; outline-offset: 4px; }
 .mark { display: block; width: 30px; height: 30px; flex-shrink: 0; object-fit: contain; }
 .copy { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
-.copy strong { font-family: 'Space Grotesk', sans-serif; font-size: 14px; font-weight: 600; letter-spacing: -.4px; }
-.copy strong > span { font-weight: 400; letter-spacing: -.2px; }
 .separator { color: #8c9b9c; font-size: 13px; font-weight: 300; }
 .office { color: #d2c6ac; font-size: 11px; }
 @media (max-width: 800px) {
  .brand { gap: 6px; min-height: 39px; padding: 5px 8px 5px 5px; }
  .mark { width: 25px; height: 25px; }
- .copy { display: grid; grid-template-columns: max-content max-content; align-items: center; gap: 3px 5px; }
- .copy strong { grid-column: 1 / -1; font-size: 11px; letter-spacing: -.2px; line-height: 1; }
- .separator { font-size: 9px; line-height: 1; }
- .office { font-size: 9px; line-height: 1; }
+ .copy { gap: 6px; }
+ .separator { font-size: 10px; line-height: 1; }
+ .office { font-size: 10px; line-height: 1; }
 }
-@media (forced-colors: active) { .brand { border-color: ButtonText; }.mark { background: #000; }.copy strong,.office { color: ButtonText; } }
+@media (forced-colors: active) { .brand { border-color: ButtonText; }.mark { background: #000; }.office { color: ButtonText; } }

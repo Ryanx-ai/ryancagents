@@ -6,9 +6,9 @@ Research uses public primary sources, retains dates and definitions, and disting
 
 The roster, prompt validator, telemetry, durable outputs, individual and bulk reviews, and fallback Manager schema recognize `research`. Manager's fallback still permits at most three requested assignments and resolves prerequisites first. Existing chat instructions and user authorization govern execution. The other seven IDs and chat mappings are unchanged.
 
-## Couch and wardrobe
+## Position and wardrobe
 
-Research is stationary on the existing foreground couch. The standard Ryan atlas is reused with a white jacket, muted teal shirt and charcoal trousers. The atlas has no native seated row: the existing idle pose is positioned at the couch and its lower feet are masked, without inventing a new animation or changing the background. The sprite remains selectable, with real status, progress and review indicators. Wardrobe can override the colors and Reset restores this default. Jenn remains stationary upstairs at 82%; existing desk positions are unchanged.
+Research is stationary upstairs, immediately left of Designer. The standard Ryan atlas is reused with a white jacket, muted teal shirt and charcoal trousers. The original idle pose is used unchanged. His caption sits below his nameplate to clear the clock. The sprite remains selectable, with real status, progress and review indicators. Wardrobe can override the colors and Reset restores this default. Research, Designer and Jenn are spaced at 55%, 72% and 89%. Manager and worker desk anchors are unchanged; bounded walking ranges keep actors and captions apart.
 
 ## Existing bridge rollout
 
