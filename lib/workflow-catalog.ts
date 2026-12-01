@@ -35,6 +35,25 @@ export type WorkflowDefinition = {
 
 /** Static capability descriptions. Editing this map never changes worker instructions. */
 export const workflowCatalog: Record<AgentId, WorkflowDefinition> = {
+  research: {
+    agentId: 'research',
+    trigger: 'Your research question or an explicit assignment in the existing Research chat.',
+    intent: 'Investigate industry shifts, nostalgia trends and AI disruption, then give Manager sourced findings for review.',
+    inputs: ['Research question and geographic scope', 'Current public primary sources', 'Requested comparison criteria'],
+    outputs: ['Sourced findings and comparison', 'Dates, assumptions and evidence gaps', 'Requested report to Manager'],
+    accountScope: 'The existing Research Codex chat and public research sources. This role does not grant customer messaging, contact-map writes or access to private accounts.',
+    lastVerified: '2026-12-01',
+    limitations: ['This map describes the existing research brief; it does not start a new worker or recurring schedule.', 'Visible activity is agent-level evidence, not proof that every source or conclusion has been verified.', 'A research report does not authorize outreach or implementation. Manager keeps its own scope and review gates.'],
+    evidence: [{label:'Existing Research chat and integration scope',source:'docs/RESEARCH-INTEGRATION.md'},{label:'Existing-chat routing',source:'scripts/prompt-relay.mjs'}],
+    stages: [
+      {id:'research-trigger',kind:'trigger',label:'Research brief',capability:'codex',connector:'codex',detail:'Read the requested question, geography and comparison in the existing Research chat.',inputs:['Your question or scoped Manager assignment'],outputs:['Research objective'],reviewGate:null},
+      {id:'research-scope',kind:'review',label:'Set scope & definitions',capability:'codex',connector:'codex',detail:'Define industry categories, geography, dates and the distinction between a trend and a supported opportunity.',inputs:['Research objective'],outputs:['Bounded comparison and open questions'],reviewGate:'Ambiguous definitions or missing scope remain explicit.'},
+      {id:'research-sources',kind:'action',label:'Find primary evidence',capability:'codex',connector:'codex',detail:'Read relevant public primary sources and retain links, dates and definitions for material claims.',inputs:['Bounded research scope'],outputs:['Source-backed findings'],reviewGate:'Do not infer private company data or invent unavailable counts.'},
+      {id:'research-verify',kind:'review',label:'Check claims & caveats',capability:'codex',connector:'codex',detail:'Compare evidence, distinguish inference from fact and retain conflicting or incomplete findings.',inputs:['Sources and draft conclusions'],outputs:['Checked findings with limitations'],reviewGate:'Unsupported comparisons stay qualified; an old source is not a current fact.'},
+      {id:'research-output',kind:'output',label:'Prepare sourced report',capability:'codex',connector:'codex',detail:'Summarize the findings, useful comparisons and remaining uncertainty for the requested decision.',inputs:['Checked findings and source links'],outputs:['Research report for review'],reviewGate:null},
+      {id:'research-manager',kind:'output',label:'Report to Manager',capability:'codex',connector:'codex',targetAgent:'manager',detail:'Hand off findings when requested by the research brief. This diagram link opens Manager’s workflow and sends nothing.',inputs:['Requested report and evidence'],outputs:['Manager-owned review and next-step decision'],reviewGate:'Reporting research does not automatically dispatch outreach, implementation or all workers.'},
+    ],
+  },
   scheduler: {
     agentId: 'scheduler',
     trigger: 'The existing 15-minute worker cycle, or your request in Inbox Ryan.',
@@ -255,12 +274,12 @@ export const workflowCatalog: Record<AgentId, WorkflowDefinition> = {
         detail: 'Use available agent reports and replies, keeping reported outcomes distinct from independently checked facts.',
         inputs: ['Available office context'], outputs: ['Concise status and outstanding work'], reviewGate: null},
       {id: 'manager-plan', kind: 'review', label: 'Check scope & dependencies', capability: 'codex', connector: 'codex',
-        detail: 'Match requested work to Inbox, Outreach, Network, Proposal, Designer or Secretary Jenn. Keep prerequisite work ahead of dependent tasks.',
+        detail: 'Match requested work to Inbox, Outreach, Network, Proposal, Designer, Secretary Jenn or Research Ryan. Keep prerequisite work ahead of dependent tasks.',
         inputs: ['Explicit work request', 'Worker roles and dependencies'], outputs: ['Scoped assignment plan or clarification'], reviewGate: 'Do not turn a summary into work, expand scope or override a worker’s existing holds.'},
       {id: 'manager-delegate', kind: 'action', label: 'Delegate to an agent', capability: 'codex', connector: 'codex',
         detail: 'Send requested assignments to the existing mapped Codex chats; each worker keeps its own operating rules.',
         inputs: ['Authorized assignment plan'], outputs: ['Assignments or dependency holds'], reviewGate: 'Queued acceptance is not proof that the worker has executed the task.'},
-      ...([['scheduler','Inbox Ryan'],['outreach','Outreach Ryan'],['contacts','Network Ryan'],['designer','Designer Ryan'],['proposal','Proposal Ryan'],['jenn','Secretary Jenn']] as const).map(([targetAgent,label]):WorkflowStage=>({
+      ...([['scheduler','Inbox Ryan'],['outreach','Outreach Ryan'],['contacts','Network Ryan'],['designer','Designer Ryan'],['proposal','Proposal Ryan'],['jenn','Secretary Jenn'],['research','Research Ryan']] as const).map(([targetAgent,label]):WorkflowStage=>({
         id:`manager-${targetAgent}`,kind:'action',label,capability:'codex',targetAgent,
         detail:`An eligible assignment destination in the existing ${label} Codex chat. Open this card to view its workflow; opening it sends no task.`,
         inputs:['A scoped requested assignment'],outputs:['Worker-owned execution and later reported context'],reviewGate:'The worker retains its own permissions, review gates and holds. This is not an instruction to start all agents.',

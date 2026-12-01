@@ -27,21 +27,28 @@ export function mutateBoardState(mutate:(state:any)=>any){return atomicBoardUpda
 
 // Freshness is part of this representation. A one-minute bucket prevents a
 // body-free 304 from keeping yesterday's day/current status indefinitely.
-function representationETag(etag:string,day:string,now:number){return `"board.${Buffer.from(etag).toString('base64url')}.${day}.${Math.floor(now/60000)}"`;}
+// The usage deadline travels in the validator, so expiration invalidates it
+// even within the same minute. This needs no second Blob read or timer write.
+function representationETag(etag:string,day:string,now:number,expires=0){return `"board2.${Buffer.from(etag).toString('base64url')}.${day}.${Math.floor(now/60000)}.${expires}.${expires>0&&now>=expires?1:0}"`;}
 function providerETag(value:string|undefined,day:string,now:number){
  if(!value||value.length>512)return null;
- const match=/^"board\.([A-Za-z0-9_-]+)\.(\d{4}-\d{2}-\d{2})\.(\d+)"$/.exec(value);
+ const match=/^"board2\.([A-Za-z0-9_-]+)\.(\d{4}-\d{2}-\d{2})\.(\d+)\.(\d+)\.([01])"$/.exec(value);
  if(!match||match[2]!==day||Number(match[3])!==Math.floor(now/60000))return null;
- const decoded=Buffer.from(match[1],'base64url').toString();return decoded.length<=256?decoded:null;
+ const expires=Number(match[4]);if(!Number.isSafeInteger(expires)||Number(match[5])!==(expires>0&&now>=expires?1:0))return null;
+ const decoded=Buffer.from(match[1],'base64url').toString();return decoded.length<=256?{etag:decoded,expires}:null;
 }
 export async function readBoardConditional(ifNoneMatch?:string,day=singaporeDay(),now=Date.now()){
  const conditional=providerETag(ifNoneMatch,day,now);
  if(developmentStore()){
-  const current=await adapter.read(),etag=representationETag(current?.etag||'missing',day,now);
+  const current=await adapter.read(),etag=representationETag(current?.etag||'missing',day,now,Date.parse(current?.value.usage?.expiresAt)||0);
   return {notModified:ifNoneMatch===etag,etag,state:current?.value??newBoardState()};
  }
- const blob=await get(BOARD_PATH,{access:'private',useCache:false,...(conditional&&conditional!=='missing'?{ifNoneMatch:conditional}:{})});
- const etag=representationETag(blob?.blob.etag||'missing',day,now);
- if(blob?.statusCode===304||ifNoneMatch===etag)return {notModified:true,etag,state:null};
- return {notModified:false,etag,state:blob?checkedBoardState(await new Response(blob.stream).json()):newBoardState()};
+ const blob=await get(BOARD_PATH,{access:'private',useCache:false,...(conditional&&conditional.etag!=='missing'?{ifNoneMatch:conditional.etag}:{})});
+ if(blob?.statusCode===304){
+  if(!conditional)throw new OfficeStorageError('BOARD_STORAGE_READ','The board could not be read.',503);
+  return {notModified:true,etag:representationETag(blob.blob.etag,day,now,conditional.expires),state:null};
+ }
+ if(blob&&blob.statusCode!==200)throw new OfficeStorageError('BOARD_STORAGE_READ','The board could not be read.',503);
+ const state=blob?checkedBoardState(await new Response(blob.stream).json()):newBoardState(),etag=representationETag(blob?.blob.etag||'missing',day,now,Date.parse(state.usage?.expiresAt)||0);
+ return {notModified:ifNoneMatch===etag,etag,state};
 }

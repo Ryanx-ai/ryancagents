@@ -7,6 +7,12 @@
   --profile-target: 32px;
 }
 
+/* Reuse the idle atlas on the existing couch. Its front edge hides the feet;
+   the source art, proportions and all other agent anchors remain unchanged. */
+.actor.researchSeat:global(.world-ryan) { top:91%; z-index:5; }
+.actor.researchSeat > :global(.ryan-sprite) { clip-path:inset(0 0 12% 0); }
+.actor.researchSeat > :global(.sprite-shadow) { display:none; }
+
 /* Keep the sprite and position measurements on the original world actor. The
    transparent chat hit area is a sibling of the independent profile button. */
 .chatHit {

@@ -33,11 +33,14 @@ test('bridge preserves actionable work through quiet runs and exposes meaningful
   designer:[complete(at,'**Layout complete.** Review the preview.')],
   proposal:[complete(at,heartbeat('NOTIFY','The **proposal** is ready &amp; saved for review.'))],
   jenn:[],
+  research:[],
  };
  const agents=[];for(const id of IDS){const file=path.join(directory,`${id}.jsonl`);await writeFile(file,logs[id].map(r=>JSON.stringify(r)).join('\n')+'\n');agents.push({id,file});}
  await writeFile(path.join(directory,'.local/bridge.json'),JSON.stringify({url:'https://fixture.invalid',bridgeKey:'fixture-only',agents}));
  const {stdout}=await run(process.execPath,[path.join(directory,'scripts/bridge.mjs'),'--dry-run'],{env:{...process.env,OFFICE_BRIDGE_CONFIG:path.join(directory,'.local/bridge.json')},timeout:10000});
  const snapshot=JSON.parse(stdout);const byId=Object.fromEntries(snapshot.agents.map(a=>[a.id,a]));
+ assert.deepEqual(snapshot.agents.map(a=>a.id),IDS,'the real bridge retains the entire configured roster');
+ assert.equal(byId.research.completedAt,null);assert.equal(byId.research.result,null);assert.equal(snapshot.events.some(e=>e.agentId==='research'),false,'an empty session does not fabricate research activity');
  assert.equal(byId.scheduler.status,'idle');assert.equal(byId.scheduler.updatedAt,at);assert.equal(byId.scheduler.completedAt,old);assert.equal(byId.scheduler.result,'Earlier calendar work is ready.');
  assert.equal(byId.contacts.status,'idle');assert.equal(byId.contacts.completedAt,null);assert.equal(byId.contacts.result,null);
  assert.equal(snapshot.events.some(e=>['scheduler','contacts'].includes(e.agentId)&&e.at===at),false);

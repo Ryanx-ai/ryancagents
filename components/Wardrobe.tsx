@@ -2,7 +2,7 @@
 import {useEffect,useId,useRef,useState,type CSSProperties,type MouseEvent} from 'react';
 import {Check,RotateCcw,X} from 'lucide-react';
 import {agents} from '../lib/model';
-import {CLOTHING_PARTS,COLOR_PRESETS,defaultPalette,palettesEqual,wardrobeOutfit,JENN_OUTFITS,DEFAULT_JENN_OUTFIT,type JennOutfit,type ClothingPart,type Palette} from '../lib/wardrobe.mjs';
+import {CLOTHING_PARTS,COLOR_PRESETS,defaultPalette,palettesEqual,wardrobeOutfit,JENN_OUTFITS,DEFAULT_JENN_OUTFIT,RESEARCH_PALETTE,type JennOutfit,type ClothingPart,type Palette} from '../lib/wardrobe.mjs';
 import {Ryan} from './Office';
 import {useWardrobe,useWardrobeActions,useJennOutfit} from './WardrobeProvider';
 import styles from './Wardrobe.module.css';
@@ -36,7 +36,7 @@ type Props={agent:typeof agents[number];onClose:()=>void};
 export default function Wardrobe({agent,onClose}:Props){
  const saved=useWardrobe(agent.id),savedJennOutfit=useJennOutfit(),actions=useWardrobeActions();
  const isJenn=agent.id==='jenn';
- const outfit=wardrobeOutfit(agent.id),original=defaultPalette(outfit);
+ const outfit=wardrobeOutfit(agent.id),original=agent.id==='research'?{...RESEARCH_PALETTE}:defaultPalette(outfit);
  const [palette,setPalette]=useState<Palette|null>(()=>saved||null),[dirty,setDirty]=useState(false),[notice,setNotice]=useState('');
  const [selectedOutfit,setSelectedOutfit]=useState<JennOutfit>(savedJennOutfit);
  const [pose,setPose]=useState(isJenn?'rbf':'idle');
@@ -63,7 +63,7 @@ export default function Wardrobe({agent,onClose}:Props){
    {actions.error&&<div role="alert" className={styles.error}>{actions.error}</div>}
    {notice&&<div role="status" className={styles.notice}><Check size={14}/>{notice}</div>}
    <div className={styles.body}>
-    <div className={styles.portrait}><div className={styles.mirror}><span className={styles.shadow}/><Ryan agentId={agent.id} palette={isJenn?null:palette} jennOutfit={isJenn?selectedOutfit:undefined} pose={pose} size={218}/></div><span className={styles.outfitName}>{isJenn?jennOutfitLabels[selectedOutfit]:outfitLabels[outfit]}</span><div className={styles.poseControls} role="group" aria-label="Preview animation">{poses.map(item=><button key={item.id} type="button" aria-pressed={pose===item.id} onClick={()=>setPose(item.id)}>{item.label}</button>)}</div></div>
+    <div className={styles.portrait}><div className={styles.mirror}><span className={styles.shadow}/><Ryan agentId={agent.id} palette={isJenn?null:palette} jennOutfit={isJenn?selectedOutfit:undefined} pose={pose} size={218}/></div><span className={styles.outfitName}>{isJenn?jennOutfitLabels[selectedOutfit]:agent.id==='research'?'Lab coat':outfitLabels[outfit]}</span><div className={styles.poseControls} role="group" aria-label="Preview animation">{poses.map(item=><button key={item.id} type="button" aria-pressed={pose===item.id} onClick={()=>setPose(item.id)}>{item.label}</button>)}</div></div>
     <div className={styles.controls}>{isJenn?<fieldset className={styles.outfits} disabled={!actions.ready}><legend>Outfit</legend><div>{JENN_OUTFITS.map(item=><label key={item} className={styles.outfitChoice}><input type="radio" name={`${id}-jenn-outfit`} value={item} checked={selectedOutfit===item} onChange={()=>changeOutfit(item)}/><span className={styles.outfitPreview}><Ryan agentId={agent.id} jennOutfit={item} palette={null} pose="rbf" size={100} still/></span><strong>{jennOutfitLabels[item]}</strong><span className={styles.outfitCheck} aria-hidden="true">{selectedOutfit===item&&<Check size={13}/>}</span></label>)}</div></fieldset>:<ClothingColors value={palette||original} original={original} onChange={change} disabled={!actions.ready}/>}<button type="button" className={styles.reset} disabled={!actions.ready||(isJenn?savedJennOutfit===DEFAULT_JENN_OUTFIT&&!dirty:!saved&&!dirty)} onClick={reset}><RotateCcw size={14}/>{isJenn?'Reset to Dress':'Reset original'}</button></div>
    </div>
    <footer className={styles.footer}><span>{isJenn?'Outfit stays in this browser.':'Colors stay in this browser.'}</span><div><button type="button" className={styles.cancel} onClick={close}>Cancel</button><button type="button" className={styles.apply} disabled={!actions.ready||!dirty} onClick={apply}><Check size={15}/>{isJenn?'Apply outfit':'Apply colors'}</button></div></footer>

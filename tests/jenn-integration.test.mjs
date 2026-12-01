@@ -17,15 +17,15 @@ async function journal(t){const dir=await mkdtemp(path.join(tmpdir(),'jenn-relay
 
 test('Jenn joins the existing roster and lifecycle without fabricating activity or replacing legacy agents',()=>{
  const previous=['scheduler','outreach','contacts','manager','designer','proposal'];
- assert.deepEqual(agents.map(agent=>agent.id),[...previous,'jenn']);assert.deepEqual(IDS,agents.map(agent=>agent.id));
+ assert.deepEqual(agents.slice(0,7).map(agent=>agent.id),[...previous,'jenn']);assert.deepEqual(IDS,agents.map(agent=>agent.id));
  const jenn=agents.find(agent=>agent.id==='jenn');assert.equal(jenn.name,'Secretary Jenn');assert.equal(jenn.thread,jennChat);
  assert.equal(emptyAgents.find(agent=>agent.id==='jenn').status,'offline');
  const at=new Date().toISOString(),raw=snapshot(at),primed=parseRecord({type:'event_msg',timestamp:at,payload:{type:'task_complete',last_agent_message:'The launch brief is retained. No development has started.'}});
  Object.assign(raw.agents.find(agent=>agent.id==='jenn'),{status:primed.status,activity:LABELS[primed.kind],updatedAt:at,completedAt:at});
- const checked=validateSnapshot(raw);assert.equal(checked.agents.length,7);assert.equal(checked.agents.find(agent=>agent.id==='jenn').status,'idle');
+ const checked=validateSnapshot(raw);assert.equal(checked.agents.length,IDS.length);assert.equal(checked.agents.find(agent=>agent.id==='jenn').status,'idle');
  assert.equal(nextCompletionCue(undefined,at,Date.now()).until,0,'initial observation never starts a celebration');
  assert.equal(avatarMode(checked.agents.find(agent=>agent.id==='jenn'),{jenn:at}),'idle');
- const legacy={...raw,agents:raw.agents.filter(agent=>agent.id!=='jenn')};assert.equal(validateSnapshot(legacy).agents.length,6);
+ const legacy={...raw,agents:raw.agents.filter(agent=>previous.includes(agent.id))};assert.equal(validateSnapshot(legacy).agents.length,6);
  assert.equal(validateSnapshot({...legacy,agents:legacy.agents.slice(0,3)}).agents.length,3);
  assert.throws(()=>validateSnapshot({...raw,agents:[...raw.agents,{...raw.agents[6]}]}));
 });

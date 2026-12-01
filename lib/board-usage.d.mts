@@ -1,0 +1,10 @@
+export type BoardUsageException='calendar_unchanged'|'daily_briefing_unchanged'|'finite_followups_unchanged'|'manual_tasks_available';
+export type BoardUsageReceipt={schemaVersion:1;mode:'low_usage'|'normal';status:'partial'|'verified';appliedAt:string;verifiedAt:string;expiresAt:string|null;restoresAt:string|null;restorePolicy:'manual';cadenceMinutes:{outreach:number;calendar:number};exceptions:BoardUsageException[]};
+export type BoardUsageStatus=BoardUsageReceipt&{expired:boolean};
+export const USAGE_EXCEPTIONS:readonly BoardUsageException[];
+export function validateUsageReceipt(value:unknown,now?:number):BoardUsageReceipt;
+export function normalizeManagerUsageReceipt(value:unknown,now?:number):BoardUsageReceipt;
+export function checkedUsageReceipt(value:unknown):BoardUsageReceipt;
+export function usageView(value:BoardUsageReceipt,now?:number):BoardUsageStatus;
+export function outreachFreshnessMinutes(value?:BoardUsageReceipt,now?:number):number;
+export function ingestBoardUsage(state:any,value:unknown,now?:number):{changed?:boolean;value:{ok:true;changed:boolean}};

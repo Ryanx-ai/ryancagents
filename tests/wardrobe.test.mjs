@@ -23,8 +23,8 @@ test('preferences save and reset only the targeted agent, preserving the other a
  const storage=memory({'other-setting':'keep-me'});
  for(const agentId of WARDROBE_AGENT_IDS)saveWardrobePreference(agentId,palette,storage);
  const changed={...palette,shirt:'#faf7f0'};saveWardrobePreference('manager',changed,storage);
- const saved=readWardrobePreferences(storage);assert.equal(saved.error,null);assert.equal(Object.keys(saved.palettes).length,6);assert.deepEqual(saved.palettes.manager,changed);assert.deepEqual(saved.palettes.designer,palette);
- resetWardrobePreference('manager',storage);const remaining=readWardrobePreferences(storage).palettes;assert.equal(Object.hasOwn(remaining,'manager'),false);assert.equal(Object.keys(remaining).length,5);assert.equal(storage.values.get('other-setting'),'keep-me');
+ const saved=readWardrobePreferences(storage);assert.equal(saved.error,null);assert.equal(Object.keys(saved.palettes).length,WARDROBE_AGENT_IDS.length);assert.deepEqual(saved.palettes.manager,changed);assert.deepEqual(saved.palettes.designer,palette);
+ resetWardrobePreference('manager',storage);const remaining=readWardrobePreferences(storage).palettes;assert.equal(Object.hasOwn(remaining,'manager'),false);assert.equal(Object.keys(remaining).length,WARDROBE_AGENT_IDS.length-1);assert.equal(storage.values.get('other-setting'),'keep-me');
 });
 
 test('save rereads current storage so independent agent updates do not overwrite each other',()=>{

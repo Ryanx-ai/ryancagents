@@ -14,7 +14,7 @@ export class CompletionArchive{
  async load(){
   let value;try{value=JSON.parse(await readFile(this.path,'utf8'));}catch(error){if(error.code==='ENOENT')return;throw Error('Output archive journal could not be read. Existing data was kept.');}
   if(value?.version!==1||!value.acknowledged||typeof value.acknowledged!=='object'||Array.isArray(value.acknowledged)||!Array.isArray(value.pending))throw Error('Output archive journal needs attention. Existing data was kept.');
-  for(const [id,hash] of Object.entries(value.acknowledged))if(!/^(scheduler|outreach|contacts|manager|designer|proposal|jenn)-\d+$/.test(id)||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('Output archive journal needs attention. Existing data was kept.');
+  for(const [id,hash] of Object.entries(value.acknowledged))if(!/^(scheduler|outreach|contacts|manager|designer|proposal|jenn|research)-\d+$/.test(id)||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('Output archive journal needs attention. Existing data was kept.');
   this.acknowledged=value.acknowledged;
   for(const raw of value.pending){const item=validateCompletion(raw);this.pending.set(item.id,item);}
  }

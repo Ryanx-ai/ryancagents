@@ -5,5 +5,5 @@ export function validateFollowupSnapshot(value:unknown,now?:number):any;
 export function followupFingerprint(value:any):string;
 export function newFollowupProjection():any;
 export function checkedFollowupProjection(value:unknown):any;
-export function followupView(value:any,now?:number):BoardFollowupSource;
+export function followupView(value:any,now?:number,freshnessMinutes?:number):BoardFollowupSource;
 export function ingestBoardFollowups(state:any,input:any,now?:number):{changed?:boolean;value:{ok:true;changed:boolean}};

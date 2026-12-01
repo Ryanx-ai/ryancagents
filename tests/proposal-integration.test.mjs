@@ -29,7 +29,8 @@ test('office telemetry accepts Proposal session lifecycle and keeps its review i
  assert.equal(reviewed.proposal,at);assert.equal(reviewed.designer,earlier);
  assert.equal(completionRows(result.agents,result.events,{},{}).find(r=>r.agentId==='proposal').done,false);
  assert.equal(completionRows(result.agents,result.events,reviewed,{[key]:true}).find(r=>r.agentId==='proposal').done,true);
- const legacy=snapshot(at);legacy.agents=legacy.agents.filter(a=>!['proposal','jenn'].includes(a.id));assert.equal(validateSnapshot(legacy).agents.length,5);
+ const legacyIds=['scheduler','outreach','contacts','manager','designer'];
+ const legacy=snapshot(at);legacy.agents=legacy.agents.filter(a=>legacyIds.includes(a.id));assert.deepEqual(validateSnapshot(legacy).agents.map(a=>a.id),legacyIds);
  raw.agents.push({...raw.agents[0]});assert.throws(()=>validateSnapshot(raw));
 });
 

@@ -9,14 +9,23 @@ const graph=(summary:string,positions:Record<string,[number,number]>,routes:Work
 
 /** Documented routes, never an executable graph or node-level telemetry. */
 export const workflowGraphs:Record<AgentId,WorkflowGraph>={
+ research:graph('Check the research scope and source evidence before reporting findings. The requested Manager handoff is explanatory, not an automatic dispatch or collector.',{
+  'research-trigger':[0,0],'research-scope':[260,0],'research-sources':[520,0],
+  'research-verify':[780,0],'research-output':[780,230],'research-manager':[520,230],
+ },[
+  route('research-trigger','research-scope'),route('research-scope','research-sources','Within scope','review'),
+  route('research-sources','research-verify','Evidence','review'),route('research-verify','research-sources','Check gaps','review','top','top'),
+  route('research-verify','research-output','Checked findings','review','bottom','top'),
+  route('research-output','research-manager','Requested report','handoff','left','right'),
+ ]),
  manager:graph('Status questions return directly. Requested work routes to the appropriate existing chat; results are used when reported, not automatically awaited.',{
   'manager-trigger':[0,170],'manager-context':[260,170],'manager-plan':[520,170],'manager-delegate':[780,170],
-  'manager-scheduler':[0,350],'manager-outreach':[210,350],'manager-contacts':[420,350],'manager-designer':[630,350],'manager-proposal':[840,350],'manager-jenn':[1050,350],
+  'manager-scheduler':[0,350],'manager-outreach':[210,350],'manager-contacts':[420,350],'manager-designer':[630,350],'manager-proposal':[840,350],'manager-jenn':[1050,350],'manager-research':[1260,350],
   'manager-reports':[520,540],'manager-review':[800,540],'manager-output':[260,0],
  },[
   route('manager-trigger','manager-context'),route('manager-context','manager-plan','Requested work'),route('manager-plan','manager-delegate','Within scope'),
   route('manager-context','manager-output','Status only','flow','top','bottom'),route('manager-delegate','manager-output','Queued handoff','context','top','right'),
-  ...(['scheduler','outreach','contacts','designer','proposal','jenn'] as const).flatMap(id=>[
+  ...(['scheduler','outreach','contacts','designer','proposal','jenn','research'] as const).flatMap(id=>[
    route('manager-delegate',`manager-${id}`,'Requested assignment','handoff','bottom','top'),
    route(`manager-${id}`,'manager-reports','When reported','context','bottom','top'),
   ]),

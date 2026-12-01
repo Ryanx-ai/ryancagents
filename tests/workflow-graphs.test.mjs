@@ -6,8 +6,8 @@ import {workflowGraphs,workflowOutgoing,workflowRouteMoves} from '../lib/workflo
 function reaches(graph,start,target,without=[]){
  const seen=new Set(without),queue=[start];while(queue.length){const id=queue.shift();if(seen.has(id))continue;if(id===target)return true;seen.add(id);queue.push(...workflowOutgoing(graph,id).map(route=>route.target));}return false;
 }
-test('all seven documented graphs cover every stage with finite explicit positions and valid ports',()=>{
- assert.equal(Object.keys(workflowCatalog).length,7);
+test('all eight documented graphs cover every stage with finite explicit positions and valid ports',()=>{
+ assert.equal(Object.keys(workflowCatalog).length,8);
  assert.deepEqual(Object.keys(workflowGraphs).sort(),Object.keys(workflowCatalog).sort());
  const globalIds=new Set();
  for(const [id,graph] of Object.entries(workflowGraphs)){
@@ -19,10 +19,10 @@ test('all seven documented graphs cover every stage with finite explicit positio
   assert.ok(stages.every(stage=>graph.routes.some(route=>route.source===stage.id||route.target===stage.id)),`${id} has no disconnected documentation cards`);
  }
 });
-test('Manager exposes six eligible worker workflows, direct status reply and non-blocking queued handoff',()=>{
+test('Manager exposes seven eligible worker workflows, direct status reply and non-blocking queued handoff',()=>{
  const graph=workflowGraphs.manager,stages=workflowCatalog.manager.stages;
  const workers=stages.filter(stage=>stage.targetAgent);
- assert.deepEqual(workers.map(stage=>stage.targetAgent).sort(),['contacts','designer','jenn','outreach','proposal','scheduler']);
+ assert.deepEqual(workers.map(stage=>stage.targetAgent).sort(),['contacts','designer','jenn','outreach','proposal','research','scheduler']);
  for(const worker of workers){assert.ok(graph.routes.some(route=>route.source==='manager-delegate'&&route.target===worker.id&&route.kind==='handoff'));assert.ok(graph.routes.some(route=>route.source===worker.id&&route.target==='manager-reports'&&route.kind==='context'));}
  assert.ok(graph.routes.some(route=>route.source==='manager-context'&&route.target==='manager-output'&&route.label==='Status only'));
  assert.ok(reaches(graph,'manager-delegate','manager-output',workers.map(stage=>stage.id)),'queued handoff does not wait for worker completion');

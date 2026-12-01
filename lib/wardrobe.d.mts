@@ -1,7 +1,8 @@
 export type Palette={jacket:string;shirt:string;pants:string};
 export type ClothingPart=keyof Palette;
 export type WardrobeOutfit='standard'|'manager'|'designer';
-export type WardrobeAgentId='scheduler'|'outreach'|'contacts'|'manager'|'designer'|'proposal';
+export type WardrobeAgentId='scheduler'|'outreach'|'contacts'|'manager'|'designer'|'proposal'|'research';
+export const RESEARCH_PALETTE:Readonly<Palette>;
 export type WardrobePreferences=Partial<Record<WardrobeAgentId,Palette>>;
 export type JennOutfit='dress'|'athleisure';
 export type WardrobeOutfitPreferences={jenn?:JennOutfit};

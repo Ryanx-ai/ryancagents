@@ -23,6 +23,13 @@ const jenn = 'docs/SECRETARY-JENN.md';
 
 /** Source-reviewed requirements; Jenn and collaboration routes reviewed 2026-11-30. Never a current readiness claim. */
 export const workflowRules: Record<AgentId, WorkflowRule[]> = {
+  research: [
+    {id:'research-scoped-question',title:'Keep the question and geography explicit',kind:'scope',requirement:'Use the requested industry, nostalgia or AI-disruption brief. Establish geography, comparison criteria and dates before drawing conclusions.',hold:'The question or comparison is ambiguous; state the missing scope rather than inventing it.',stageIds:['research-trigger','research-scope'],source:'docs/RESEARCH-INTEGRATION.md'},
+    {id:'research-primary-evidence',title:'Retain evidence for material claims',kind:'check',requirement:'Use relevant public primary sources and retain their links, publication dates and definitions. Check current facts before presenting them as current.',hold:'A count, trend or policy is unsupported, stale or defined differently across sources.',stageIds:['research-sources','research-verify'],source:'docs/RESEARCH-INTEGRATION.md'},
+    {id:'research-inference',title:'Separate inference from established facts',kind:'check',requirement:'Distinguish sourced findings from interpretation. Report conflicting evidence, coverage gaps and uncertainty in the comparison.',hold:'The available evidence cannot support a confident conclusion. Keep the limitation visible in the report.',stageIds:['research-verify','research-output'],source:'docs/RESEARCH-INTEGRATION.md'},
+    {id:'research-public-scope',title:'Research does not grant account or write access',kind:'scope',requirement:'Keep this role within the authorized research brief and public sources. Adding a chat to HQ does not authorize customer sends, contact-map changes or private-account access.',hold:'A proposed action needs authority outside the research brief.',stageIds:['research-scope','research-sources','research-manager'],source:'docs/RESEARCH-INTEGRATION.md'},
+    {id:'research-report-handoff',title:'Report findings without starting downstream work',kind:'review',requirement:'Give Manager the requested findings, sources and caveats. Manager retains its own review and assignment rules; the diagram does not send a message or wait for all workers.',hold:'A research recommendation is being treated as authorization for outreach or implementation.',stageIds:['research-output','research-manager'],source:'docs/RESEARCH-INTEGRATION.md'},
+  ],
   contacts: [
     {id:'contacts-research-scope', title:'Screen the company, not just the email', kind:'check',
       requirement:'Use the requested research scope. Compare live prospects, exclusions, company aliases, domains and groups. Record the limits of available GHL visibility.',
@@ -169,9 +176,9 @@ export const workflowRules: Record<AgentId, WorkflowRule[]> = {
       hold:'The proposed assignment is inferred from a question or expands the requested scope.',
       stageIds:['manager-trigger','manager-context','manager-plan','manager-output'], source:'scripts/manager.mjs'},
     {id:'manager-existing-roles', title:'Use the right existing agent', kind:'scope',
-      requirement:'Route requested work to Inbox, Outreach, Network, Designer, Proposal or Secretary Jenn in their existing chats. Every worker retains its own account scope, checks, review gates and holds.',
+      requirement:'Route requested work to Inbox, Outreach, Network, Designer, Proposal, Secretary Jenn or Research Ryan in their existing chats. Every worker retains its own account scope, checks, review gates and holds.',
       hold:'The route would create access, override a worker restriction or start all agents without a scoped need.',
-      stageIds:['manager-delegate','manager-scheduler','manager-outreach','manager-contacts','manager-designer','manager-proposal','manager-jenn'], source:'scripts/manager.mjs'},
+      stageIds:['manager-delegate','manager-scheduler','manager-outreach','manager-contacts','manager-designer','manager-proposal','manager-jenn','manager-research'], source:'scripts/manager.mjs'},
     {id:'manager-dependencies', title:'Resolve prerequisites before dependent work', kind:'check',
       requirement:'Identify dependencies and assign the prerequisite first. Clarify ambiguous intent; the unmapped-manager fallback permits at most three assignments, not an automatic dependency runner.',
       hold:'Required input or authorization is missing. A reported result does not automatically release the next assignment.',

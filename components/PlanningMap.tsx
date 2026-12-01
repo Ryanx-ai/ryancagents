@@ -17,6 +17,7 @@ const services:Record<AgentId,IntegrationName[][]>={
  designer:[['codex'],['github'],['vercel']],
  proposal:[['codex'],['studio'],['studio']],
  jenn:[['codex'],['github'],['vercel']],
+ research:[['codex'],['codex'],['codex']],
 };
 const Actions=createContext<{open:(id:AgentId)=>void}|null>(null);
 function AgentNode({id,data,selected}:NodeProps<Node<FlowData>>){
@@ -40,7 +41,7 @@ function restoreLayout(saved:{version:number;nodes:Node<FlowData>[];edges:Edge[]
  if(!valid||savedIds.size!==saved.nodes.length)return null;
  // Append new agent rows below the saved layout, keeping every existing
  // position and label. Version 4 saves respect deliberately removed rows.
- const addedAgents=agents.filter(a=>((saved.version===2&&a.id==='designer')||(saved.version<4&&a.id==='proposal')||a.id==='jenn')&&!saved.nodes.some(n=>n.data.agentId===a.id));
+ const addedAgents=agents.filter(a=>((saved.version===2&&a.id==='designer')||(saved.version<4&&a.id==='proposal')||a.id==='jenn'||a.id==='research')&&!saved.nodes.some(n=>n.data.agentId===a.id));
  const nextRow=Math.max(30,...saved.nodes.map(n=>n.position.y+132));
  const additions=addedAgents.flatMap((agent,row)=>initialNodes.filter(n=>n.data.agentId===agent.id).map(n=>({...n,position:{...n.position,y:nextRow+row*132}})));
  const addedIds=new Set(additions.map(n=>n.id));

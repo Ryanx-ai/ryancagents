@@ -6,8 +6,8 @@ import {workflowRules} from '../lib/workflow-rules.ts';
 function rule(agent,id){const result=workflowRules[agent].find(item=>item.id===id);assert.ok(result,`${agent} must retain ${id}`);return result;}
 function covers(agent,id,stages,kind){const item=rule(agent,id);for(const stage of stages)assert.ok(item.stageIds.includes(stage),`${id} must apply to ${stage}`);if(kind)assert.equal(item.kind,kind);}
 
-test('all seven workflows have bounded static rules referencing only their own real stages',()=>{
- assert.equal(Object.keys(workflowRules).length,7);
+test('all eight workflows have bounded static rules referencing only their own real stages',()=>{
+ assert.equal(Object.keys(workflowRules).length,8);
  assert.deepEqual(Object.keys(workflowRules).sort(),Object.keys(workflowCatalog).sort());
  const ids=new Set();
  for(const [agent,rules] of Object.entries(workflowRules)){
@@ -64,7 +64,7 @@ test('Proposal save/review/export and Designer validation/publishing remain dist
  covers('designer','designer-publish-authority',['designer-output'],'scope');
 });
 
-test('Manager rules cover all six existing destinations without replacing status-only or prerequisite gates',()=>{
+test('Manager rules cover all seven existing destinations without replacing status-only or prerequisite gates',()=>{
  const workerStages=workflowCatalog.manager.stages.filter(stage=>stage.targetAgent).map(stage=>stage.id);
  covers('manager','manager-existing-roles',workerStages,'scope');
  covers('manager','manager-status-only',['manager-context','manager-output'],'scope');
