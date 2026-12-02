@@ -2,7 +2,7 @@
 import {useEffect,useId,useRef,useState,useSyncExternalStore} from 'react';
 import {ArrowUpCircle,CheckCircle2,ChevronRight,X} from 'lucide-react';
 import {OFFICE_RELEASE,RELEASE_HEADER,newerRelease} from '../lib/release.mjs';
-import {releaseNotes} from '../lib/release-notes';
+import {releaseNotes,roadmapNotes} from '../lib/release-notes';
 import styles from './ReleaseStatus.module.css';
 
 let observed='';
@@ -34,7 +34,9 @@ function ReleaseNotes({onClose}:{onClose:()=>void}){
  >
   <div className={styles.shell}>
    <header className={styles.header}><div><h2 id={`${id}-title`}>What’s new</h2><p id={`${id}-version`}>Bucky {OFFICE_RELEASE} <small>ALPHA</small></p></div><button type="button" className={styles.close} aria-label="Close version notes" onClick={dismiss} autoFocus><X size={19}/></button></header>
-   <div className={styles.body}><time dateTime={releaseNotes.date}>{releaseNotes.dateLabel}</time><ul className={styles.notes}>{releaseNotes.items.map(note=><li key={note.title}><h3>{note.title}</h3><p>{note.text}</p></li>)}</ul></div>
+   <div className={styles.body}><time dateTime={releaseNotes.date}>{releaseNotes.dateLabel}</time><ul className={styles.notes}>{releaseNotes.items.map(note=><li key={note.title}><h3>{note.title}</h3><p>{note.text}</p></li>)}</ul>
+    <section className={styles.roadmap} aria-labelledby={`${id}-roadmap`}><h2 id={`${id}-roadmap`}>{roadmapNotes.title}</h2><p>{roadmapNotes.introduction}</p><ul className={styles.notes}>{roadmapNotes.items.map(note=><li key={note.title}><h3>{note.title}</h3><p>{note.text}</p></li>)}</ul></section>
+   </div>
   </div>
  </dialog>;
 }

@@ -15,6 +15,9 @@
 .notes { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 20px; }
 .notes h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #ded9cb; }
 .notes p { margin: 0; font-size: 12px; line-height: 1.65; color: #b1c0c8; }
+.roadmap { margin-top: 26px; padding-top: 22px; border-top: 1px solid #ffffff25; }
+.roadmap > h2 { margin: 0 0 10px; color: #edcf9c; font-size: 17px; line-height: 1.4; }
+.roadmap > p { margin: 0; color: #b1c0c8; font-size: 12px; line-height: 1.65; }
 @media (max-width: 380px) { .header { padding: 19px 18px 16px; }.body { padding: 17px 18px 20px; }.header h2 { font-size: 21px; } }
 @media (max-height: 450px) { .header { padding-block: 14px; }.body { padding-block: 14px; }.notes { margin-top: 14px; gap: 16px; } }
 @media (forced-colors: active) { .dialog, .close { border-color: CanvasText; }.version { text-decoration: underline; } }
