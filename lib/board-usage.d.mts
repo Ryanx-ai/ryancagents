@@ -1,5 +1,6 @@
 export type BoardUsageException='calendar_unchanged'|'daily_briefing_unchanged'|'finite_followups_unchanged'|'manual_tasks_available';
-export type BoardUsageReceipt={schemaVersion:1;mode:'low_usage'|'normal';status:'partial'|'verified';appliedAt:string;verifiedAt:string;expiresAt:string|null;restoresAt:string|null;restorePolicy:'manual';cadenceMinutes:{outreach:number;calendar:number};exceptions:BoardUsageException[]};
+import type {CalendarSchedule} from './calendar-schedule.mjs';
+export type BoardUsageReceipt={schemaVersion:1;mode:'low_usage'|'normal';status:'partial'|'verified';appliedAt:string;verifiedAt:string;expiresAt:string|null;restoresAt:string|null;restorePolicy:'manual';cadenceMinutes:{outreach:number;calendar:number|null};exceptions:BoardUsageException[];calendarSchedule?:CalendarSchedule};
 export type BoardUsageStatus=BoardUsageReceipt&{expired:boolean};
 export const USAGE_EXCEPTIONS:readonly BoardUsageException[];
 export function validateUsageReceipt(value:unknown,now?:number):BoardUsageReceipt;

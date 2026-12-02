@@ -91,8 +91,8 @@ async function emptyBody(req){
  if(!value||Array.isArray(value)||typeof value!=='object'||Object.keys(value).length)throw Object.assign(Error(),{status:400});
 }
 
-/** The only action is starting the locally configured Proposal Studio. */
-export async function startStudioLauncher({bridgeKey,origins,installationId,studioDirectory,nodePath=process.execPath,port=4175,platform=process.platform,runStudio}={}){
+/** Fixed local actions: configured Proposal Studio launch and optional signed runtime control. */
+export async function startStudioLauncher({bridgeKey,origins,installationId,studioDirectory,nodePath=process.execPath,port=4175,platform=process.platform,runStudio,runtimeControl}={}){
  if(typeof bridgeKey!=='string'||!bridgeKey||typeof installationId!=='string'||!Array.isArray(origins)||!origins.length)throw Error('Invalid Studio launcher configuration');
  const allowedOrigins=new Set(origins);
  for(const origin of allowedOrigins)if(typeof origin!=='string'||new URL(origin).origin!==origin)throw Error('Invalid Studio launcher origin');
@@ -105,7 +105,7 @@ export async function startStudioLauncher({bridgeKey,origins,installationId,stud
   const origin=req.headers.origin;
   if(typeof origin!=='string'||!allowedOrigins.has(origin))return send(403,{error:'Forbidden'});
   res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');
-  if(req.url!=='/studio/launch')return send(404,{error:'Not found'});
+  if(req.url!=='/studio/launch'&&!(req.url==='/runtime/power'&&runtimeControl))return send(404,{error:'Not found'});
   if(req.method==='OPTIONS'){
    const requested=(req.headers['access-control-request-headers']||'').split(',').map(value=>value.trim().toLowerCase()).filter(Boolean);
    if(req.headers['access-control-request-method']!=='POST'||requested.some(value=>!['authorization','content-type'].includes(value)))return send(403,{error:'Forbidden'});
@@ -115,6 +115,7 @@ export async function startStudioLauncher({bridgeKey,origins,installationId,stud
   }
   if(req.method!=='POST')return send(405,{error:'Method not allowed'});
   const ticket=/^Bearer ([A-Za-z0-9_.-]+)$/.exec(req.headers.authorization||'')?.[1];
+  if(req.url==='/runtime/power'){try{await emptyBody(req);return send(200,{receipt:await runtimeControl(ticket,origin)});}catch{return send(403,{error:'Runtime control unavailable or request superseded.'});}}
   const verified=ticket&&verifyStudioTicket(ticket,bridgeKey,origin,installationId);
   if(!verified)return send(403,{error:'Forbidden'});
   try{

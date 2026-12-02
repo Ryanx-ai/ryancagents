@@ -2,12 +2,13 @@
 import {useEffect,useId,useRef,useState,type MouseEvent} from 'react';
 import {Clock3,Leaf,X} from 'lucide-react';
 import type {BoardUsageStatus} from '../lib/board-usage.mjs';
+import RuntimePowerControl from './RuntimePowerControl';
 import styles from './LowUsageControl.module.css';
 
-type Props={lowPower:boolean;onChange:(value:boolean)=>void;usage:BoardUsageStatus|null;loading?:boolean;error?:string|null;preferenceError?:string|null};
+type Props={request?:(url:string,init?:RequestInit)=>Promise<Response>;calendar?:{observedAt:string|null;status:string};lowPower:boolean;onChange:(value:boolean)=>void;usage:BoardUsageStatus|null;loading?:boolean;error?:string|null;preferenceError?:string|null};
 const verifiedTime=new Intl.DateTimeFormat('en-SG',{timeZone:'Asia/Singapore',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 
-function UsageDialog({lowPower,onChange,usage,loading,error,preferenceError,onClose}:Props&{onClose:()=>void}){
+function UsageDialog({lowPower,onChange,usage,loading,error,preferenceError,request,calendar,onClose}:Props&{onClose:()=>void}){
  const dialogRef=useRef<HTMLDialogElement>(null),dismissed=useRef(false),backdropPress=useRef(false),id=useId();
  useEffect(()=>{
   const dialog=dialogRef.current;if(!dialog)return;
@@ -38,13 +39,16 @@ function UsageDialog({lowPower,onChange,usage,loading,error,preferenceError,onCl
      <p className={styles.secondary}>Sends and pending replies stay responsive. Calendar checks and Jenn’s due reminders stay unchanged.</p>
      {preferenceError?<p className={styles.warning} role="status">{preferenceError}</p>:<small className={styles.local}>Applies to this browser only.</small>}
     </section>
+    {request&&<RuntimePowerControl request={request}/>}
     <section className={styles.source} aria-labelledby={`${id}-source`} aria-busy={loading}>
      <div className={styles.sourceHeading}><h3 id={`${id}-source`}><Clock3 size={14} aria-hidden="true"/>Source automations</h3><span>Read only</span></div>
      {error&&<p className={styles.warning} role="status">{error}{usage?' Showing the last verified receipt.':''}</p>}
      {!usage?<p className={styles.pending} role="status">{loading?'Loading verified schedule…':error?'Source status is unavailable.':'No verified source receipt yet.'}</p>:<>
       <p className={`${styles.sourceStatus} ${usage.expired?styles.expired:''}`}>{sourceLabel}</p>
-      <dl className={styles.cadence}><div><dt>Outreach checks</dt><dd>Every {usage.cadenceMinutes.outreach} min</dd></div><div><dt>Scheduler checks{unchanged.includes('calendar_unchanged')&&<small>Unchanged</small>}</dt><dd>Every {usage.cadenceMinutes.calendar} min</dd></div></dl>
+      <dl className={styles.cadence}><div><dt>Outreach checks</dt><dd>Every {usage.cadenceMinutes.outreach} min</dd></div><div><dt>Inbox / Calendar checks{unchanged.includes('calendar_unchanged')&&<small>Unchanged</small>}</dt><dd style={{whiteSpace:usage.calendarSchedule?'normal':undefined,textAlign:'right',maxWidth:150}}>{usage.calendarSchedule?usage.calendarSchedule.times.join(' · '):`Every ${usage.cadenceMinutes.calendar} min`}</dd></div></dl>
       {(unchanged.includes('daily_briefing_unchanged')||unchanged.includes('finite_followups_unchanged'))&&<p className={styles.secondary}>{unchanged.includes('daily_briefing_unchanged')&&unchanged.includes('finite_followups_unchanged')?'Daily briefing and finite follow-up jobs are unchanged.':unchanged.includes('daily_briefing_unchanged')?'Daily briefing is unchanged.':'Finite follow-up jobs are unchanged.'}</p>}
+      {usage.calendarSchedule&&<p className={styles.secondary}>Daily · Singapore time · applies with runtime On or Off. Midnight checks the new day.</p>}
+      {calendar&&<p className={styles.verified}>Last Calendar read: {calendar.observedAt?verifiedTime.format(new Date(calendar.observedAt))+' SGT':'Not received'} · {calendar.status==='stale'?'Overdue / awaiting fresh read':calendar.status}</p>}
       {timestamp&&Number.isFinite(timestamp.getTime())&&<p className={styles.verified}>Verified <time dateTime={usage.verifiedAt}>{verifiedTime.format(timestamp)} SGT</time></p>}
      </>}
      <p className={styles.boundary}>This switch does not change automations. Source changes go through Manager.</p>

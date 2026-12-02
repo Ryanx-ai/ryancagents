@@ -36,3 +36,11 @@ This queue carries manual prompts and approved operational alerts; it is not a G
 The UI's existing150second bridge-presence threshold remains unchanged. Only successful publication advances the bridge timestamp; source timestamps are unchanged. `status` reports observed publication age and last observed queue success/failure, not a fabricated healthy timestamp. Failed publishing logs and backoff remain active. A304 saves response bytes, not necessarily hosting operations. No guaranteed spending cap or total percentage saving.
 
 Off restores only the captured runtime cadences. It does not approve mass sends, resume development, resume Jenn, or modify automation schedules. Existing local archive backfill still runs on process restart, not on mode switches.
+
+## Paired Mac control in HQ
+
+The Low usage panel separates browser preferences, paired Mac runtime control and read-only automation schedules. Unlock HQ, choose **Check Mac**, then **Turn On/Off**. This uses the existing loopback listener on port 4175; it adds no worker. The signed request is limited to status/on/off, bound to the installation and browser origin, and expires after one minute. A signed response distinguishes saved from applied mode. Pending changes can take up to the current wait interval; use Check Mac again to verify. Last checked is an observation, not continuous health monitoring.
+
+The control works only on the paired Mac. A phone or another computer cannot reach that Mac through its own loopback address and shows unavailable. Browser detection alone never confirms availability. Tickets require the authenticated viewer, same-origin request and bot check. Invalid, superseded and out-of-order requests cannot change policy; receipts cannot authorize Studio launch. No arbitrary shell command or path is accepted. CLI mode changes also supersede older browser requests.
+
+Calendar's verified daily 00:00, 08:00, 12:00, 15:00 and 18:00 SGT checks apply with runtime On or Off. Neither runtime control changes app automations or resumes paused Jenn/public development.

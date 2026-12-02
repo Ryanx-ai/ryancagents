@@ -10,6 +10,7 @@ initBotId({
     { path: '/api/messages', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/attachments', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/attachments', method: 'DELETE', advancedOptions: { checkLevel: 'basic' } },
+    { path: '/api/runtime', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/studio', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/review', method: 'POST', advancedOptions: { checkLevel: 'basic' } },
     { path: '/api/board', method: 'POST', advancedOptions: { checkLevel: 'basic' } },

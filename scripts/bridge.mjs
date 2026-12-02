@@ -8,6 +8,7 @@ import {progressFromRecord,isPublicCommentaryRecord} from '../lib/progress.mjs';
 import { PromptRelay } from './prompt-relay.mjs';
 import {RequestBackoff,responseError} from './backoff.mjs';
 import {CompletionArchive} from './completion-archive.mjs';
+import {runtimePowerService} from './runtime-power-service.mjs';
 import {powerReader,runtimeCadence,runtimeActive} from './runtime-power.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const configPath=process.env.OFFICE_BRIDGE_CONFIG||path.join(root,'.local/bridge.json');
@@ -122,7 +123,7 @@ async function loop(task,interval){
 if(config.studio&&!process.argv.includes('--dry-run')&&!process.argv.includes('--once')){
  try{
   const {startStudioLauncher}=await import('./studio-launcher.mjs');
-  studioLauncher=await startStudioLauncher({bridgeKey:config.bridgeKey,installationId:config.studio.installationId,studioDirectory:config.studio.studioDirectory,origins:config.studio.origins,port:4175,nodePath:process.execPath});
+  studioLauncher=await startStudioLauncher({bridgeKey:config.bridgeKey,installationId:config.studio.installationId,studioDirectory:config.studio.studioDirectory,origins:config.studio.origins,runtimeControl:runtimePowerService({file:path.join(root,'.local/runtime-power.json'),key:config.bridgeKey,installationId:config.studio.installationId,appliedMode:()=>power?.mode||'off'}),port:4175,nodePath:process.execPath});
   console.log('Local Proposal Studio launcher is available.');
  }catch{console.error('Local Proposal Studio launcher unavailable. The office bridge will continue; use the manual Studio launcher.');}
 }
