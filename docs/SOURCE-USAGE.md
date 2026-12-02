@@ -1,6 +1,6 @@
 # Verified source-usage receipts
 
-The browser Low power switch changes only local animation and idle polling. Source automation cadence is separate read-only evidence from Manager. It is not a spending cap or an automation control.
+The browser Low power switch changes idle polling. Animation is an independent, saved browser preference (off until enabled); system Reduce Motion and existing office pause conditions still take precedence. Source automation cadence is separate read-only evidence from Manager. It is not a spending cap or an automation control.
 
 ## Publication and privacy
 

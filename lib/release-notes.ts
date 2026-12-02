@@ -5,7 +5,7 @@ export const releaseNotes={
  dateLabel:'2 December 2026',
  items:[
   {title:'Research Ryan',text:'Open your existing Research chat beside Designer, with a white lab coat and the same saved chat history.'},
-  {title:'Low usage',text:'Pause office motion and slow idle browser checks. Check and control the runtime on your paired Mac; saved and applied states are shown separately. Source automation schedules remain read-only.'},
+  {title:'Low usage',text:'Slow idle browser checks independently of your saved animation setting. Check and control the runtime on your paired Mac; saved and applied states are shown separately. Source automation schedules remain read-only.'},
   {title:'Calendar catch-up',text:'The board refreshes while HQ is open and catches up when you return. Source checks are scheduled daily at 00:00, 08:00, 12:00, 15:00 and 18:00 Singapore time. The board shows the actual last read and flags overdue updates.'},
   {title:'Images for Designer',text:'Attach, drop or paste up to four images into Designer chat, then open them again from your history.'},
   {title:'Jenn reminders',text:'Save exact-time reminders in Singapore time. They appear while HQ is open; overdue reminders remain available when you return.'},

@@ -35,7 +35,7 @@ function UsageDialog({lowPower,onChange,usage,loading,error,preferenceError,requ
    <div className={styles.body}>
     <section className={styles.browser} aria-labelledby={`${id}-browser`}>
      <div className={styles.switchRow}><div><h3 id={`${id}-browser`}>This browser</h3><p>{lowPower?'Low power on':'Low power off'}</p></div><button type="button" role="switch" aria-checked={lowPower} aria-label="Low power in this browser" aria-describedby={`${id}-effect`} className={styles.switch} onClick={()=>onChange(!lowPower)} autoFocus><span aria-hidden="true"/></button></div>
-     <p id={`${id}-effect`} className={styles.explanation}>{lowPower?'Ambient motion paused. Idle updates every 60 seconds.':'Idle updates every 10 seconds. Motion follows your animation setting.'}</p>
+     <p id={`${id}-effect`} className={styles.explanation}>{lowPower?'Idle updates every 60 seconds. Motion follows your animation setting.':'Idle updates every 10 seconds. Motion follows your animation setting.'}</p>
      <p className={styles.secondary}>Sends and pending replies stay responsive. Calendar checks and Jenn’s due reminders stay unchanged.</p>
      {preferenceError?<p className={styles.warning} role="status">{preferenceError}</p>:<small className={styles.local}>Applies to this browser only.</small>}
     </section>
