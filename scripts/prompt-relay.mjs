@@ -277,14 +277,14 @@ export class PromptRelay {
    const recovery=Date.now()>=this.nextRecoveryAt;
    const response=await this.request('GET',undefined,{queue:'1',revision:this.queueRevision||'',...(recovery?{recover:'1'}:{})});
    if(response.retainedImageMessages)try{await cleanLocalImageAttachments(this.path,response.retainedImageMessages);}catch{console.error('Private image cleanup deferred; unrelated messages continue.');}
-   this.queueBackoff.success();
+   this.queueBackoff.success();this.lastQueueSuccessAt=new Date().toISOString();
    if(!response.unchanged){
     for(const command of response.messages||[])if(command.status==='pending')this.pending.set(command.id,command);
     this.queueRevision=response.revision;
    }
    if(recovery)this.nextRecoveryAt=Date.now()+60000;
    for(const [id,command] of this.pending){await this.dispatch(command);if(this.entries[id])this.pending.delete(id);}
-  }catch(error){this.queueBackoff.fail(error);throw error;}finally{
+  }catch(error){this.lastQueueFailureAt=new Date().toISOString();this.queueBackoff.fail(error);throw error;}finally{
    // Kick off receipts promptly, but a stalled upload must not hold queue
    // polling hostage. The bridge's receipt loop shares this same guarded task.
    void this.flushReceipts().catch(()=>{});
