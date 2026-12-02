@@ -1,0 +1,22 @@
+import {NextResponse} from 'next/server';
+import {authorized,bridgeAuthorized,sameOrigin,botCheckResponse} from '../../../../lib/server';
+import {storageErrorResponse} from '../../../../lib/storage';
+import {mutateBoardState} from '../../../../lib/board-storage';
+import {validateOpportunitySnapshot,ingestOpportunities,validateOpportunityTag,updateOpportunityTag} from '../../../../lib/board-opportunities.mjs';
+export const runtime='nodejs';export const dynamic='force-dynamic';
+const headers={'Cache-Control':'private, no-store'};
+async function body(req:Request,limit:number){
+ if(req.headers.get('content-type')?.split(';')[0].trim()!=='application/json')throw Error('JSON required');
+ const reader=req.body?.getReader();if(!reader)throw Error('Body required');const chunks:Uint8Array[]=[];let size=0;
+ try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('Payload too large');}chunks.push(value);}}finally{reader.releaseLock();}return JSON.parse(Buffer.concat(chunks).toString());
+}
+export async function PUT(req:Request){
+ if(!bridgeAuthorized(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
+ let input;try{input=validateOpportunitySnapshot(await body(req,256000));}catch{return NextResponse.json({error:'Invalid bounded opportunity snapshot.'},{status:400,headers});}
+ try{return NextResponse.json(await mutateBoardState(s=>ingestOpportunities(s,input)),{headers});}catch(e){return storageErrorResponse(e,'Snapshot publication failed; existing data was kept.');}
+}
+export async function PATCH(req:Request){
+ if(!authorized(req)||!sameOrigin(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});const denied=await botCheckResponse();if(denied)return denied;
+ let input;try{input=validateOpportunityTag(await body(req,2048));}catch{return NextResponse.json({error:'Invalid manual tag.'},{status:400,headers});}
+ try{return NextResponse.json(await mutateBoardState(s=>updateOpportunityTag(s,input)),{headers});}catch(e){return storageErrorResponse(e,'Tag could not be saved. Refresh before retrying.');}
+}

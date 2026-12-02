@@ -354,7 +354,7 @@ function OfficeDashboard(){
   </section>}
   {error&&!selected&&!unlock&&<button className="toast" onClick={()=>setError('')}>{error}<X size={14}/></button>}
   </div>
-  {!unlock&&boardOpen&&<Blackboard data={board.data} loading={board.loading} error={demo?"Switch off Demo to use your live blackboard.":board.error} busyIds={board.busyIds} onRefresh={()=>board.refresh()} onCreate={board.create} onUpdate={board.update} onClose={()=>setBoardOpen(false)}/>}
+  {!unlock&&boardOpen&&<Blackboard data={board.data} loading={board.loading} error={demo?"Switch off Demo to use your live blackboard.":board.error} busyIds={board.busyIds} onRefresh={()=>board.refresh()} onCreate={board.create} onUpdate={board.update} onTag={board.tag} onClose={()=>setBoardOpen(false)}/>}
   {!unlock&&creatingAgent&&<AgentCreator onClose={()=>setCreatingAgent(false)}/>}
   {!unlock&&profileAgent&&<CharacterCard agent={profileAgent} onClose={()=>setProfile(null)} onWardrobe={()=>openWardrobe(profileAgent.id)}/>}
   {!unlock&&wardrobeAgent&&<Wardrobe key={wardrobeAgent.id} agent={wardrobeAgent} onClose={()=>setWardrobe(null)}/>}

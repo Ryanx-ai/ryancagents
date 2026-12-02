@@ -306,3 +306,5 @@
 .jenn-reminder-content { max-height:min(360px,45dvh); overflow:auto; overscroll-behavior:contain; }
 .jenn-due-notice { position:fixed; top:80px; left:22px; z-index:22; display:flex; align-items:center; gap:9px; max-width:min(300px,85vw); padding:11px 14px; color:#f1d7a4; background:#202630ed; border:1px solid #b091574f; border-radius:11px; cursor:pointer; text-align:left; font-size:12px; box-shadow:0 10px 30px #0004; }
 .jenn-due-notice small { display:block; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#c0c9ca; margin-top:4px; }
+/* Keep the explicit workspace chooser above passive reminder banners. */
+.hud-top-left:has(#hq-workspace-menu) { z-index: 23; }

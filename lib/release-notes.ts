@@ -4,6 +4,8 @@ export const releaseNotes={
  date:'2026-12-02',
  dateLabel:'2 December 2026',
  items:[
+  {title:'Opportunities on the blackboard',text:'Switch between Today To do and the dated Manager opportunity snapshot. Star priorities and flag items for your attention; tags stay on this board and do not send or schedule anything.'},
+  {title:'Workspace preview',text:'The HQ menu now includes a clearly labelled New Workspace preview. Your current office stays selected; workspace creation is coming later.'},
   {title:'Research Ryan',text:'Open your existing Research chat beside Designer, with a white lab coat and the same saved chat history.'},
   {title:'Low usage',text:'Slow idle browser checks independently of your saved animation setting. Check and control the runtime on your paired Mac; saved and applied states are shown separately. Source automation schedules remain read-only.'},
   {title:'Calendar catch-up',text:'The board refreshes while HQ is open and catches up when you return. Source checks are scheduled daily at 00:00, 08:00, 12:00, 15:00 and 18:00 Singapore time. The board shows the actual last read and flags overdue updates.'},

@@ -1,0 +1,12 @@
+export type OpportunityTags={star:boolean;bell:boolean;version:number};
+export type OpportunityTagInput={id:string;version:number;tag:'star'|'bell';value:boolean};
+export type Opportunity={id:string;account:string;category:string;contact:string;email:string;stage:string;nextAction:string;nextActionDate:string|null;rsvp:string;limits:string;lastInteraction:string;freshness:string;links:{label:string;url:string}[];tags:OpportunityTags};
+export type OpportunityView={version:1;asOfDate:string;artifactModifiedAt:string;publishedAt:string;cutoff:string;records:Opportunity[]};
+export const OPPORTUNITY_CATEGORIES:string[];
+export function validateOpportunitySnapshot(v:unknown):any;
+export function projectManagerOpportunities(v:unknown,artifactModifiedAt:string):any;
+export function checkedOpportunities(v:unknown):any;
+export function opportunityView(v:any):OpportunityView;
+export function ingestOpportunities(state:any,input:unknown,now?:number):any;
+export function validateOpportunityTag(v:unknown):OpportunityTagInput;
+export function updateOpportunityTag(state:any,input:OpportunityTagInput):{changed?:boolean;value:{id:string;tags:OpportunityTags}};

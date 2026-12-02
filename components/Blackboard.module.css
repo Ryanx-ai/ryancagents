@@ -211,3 +211,5 @@
  .syncCadence { order: 1; flex-basis: 100%; margin-top: 0; }
  .followupSync { margin-top: 0; }
 }
+
+.views button[aria-pressed=true]{color:#efcf99;border-bottom:2px solid #e9c98e}

@@ -4,10 +4,12 @@ import {ArrowLeft,ArrowUpRight,CalendarDays,Check,CheckCheck,Clock3,LoaderCircle
 import {NOTE_COLORS,boardCalendarLink,boardDateLabel,boardDraftChanged,boardDraftFromNote,boardBaseAfterToggle,boardNotesForView,boardMeetingLinks,boardNoteTime,boardNoteDateLabel,boardSyncLabel,boardSourceLabel,boardFollowupStateLabel,boardFollowupSyncLabel,boardFollowupCheckedLabel,boardFollowupLink,type BoardColor,type BoardCreateInput,type BoardData,type BoardFilter,type BoardNote,type BoardUpdateInput} from '../lib/board-view';
 import styles from './Blackboard.module.css';
 import BoardCalendar from './BoardCalendar';
+import BoardOpportunities from './BoardOpportunities';
+import type {OpportunityTagInput} from '../lib/board-opportunities.mjs';
 
 export type BlackboardProps={
  data:BoardData|null;loading:boolean;error?:string|null;busyIds?:ReadonlySet<string>;
- onRefresh:()=>void|Promise<void>;onCreate:(input:BoardCreateInput)=>Promise<BoardNote>;
+ onTag:(input:OpportunityTagInput)=>Promise<void>;onRefresh:()=>void|Promise<void>;onCreate:(input:BoardCreateInput)=>Promise<BoardNote>;
  onUpdate:(input:BoardUpdateInput)=>Promise<BoardNote>;onClose:()=>void;
 };
 type Editor={id:string;base:BoardNote|null;draft:BoardCreateInput;initial:BoardCreateInput};
@@ -24,7 +26,8 @@ function conflictNote(error:unknown,id:string):Conflict|null{
 }
 function newDraft(day:string):BoardCreateInput{return {id:crypto.randomUUID(),date:day,title:'',body:'',color:'yellow'};}
 
-export default function Blackboard({data,loading,error,busyIds,onRefresh,onCreate,onUpdate,onClose}:BlackboardProps){
+export default function Blackboard({data,loading,error,busyIds,onRefresh,onCreate,onUpdate,onTag,onClose}:BlackboardProps){
+ const [section,setSection]=useState<'today'|'opportunities'>('today');
  const [view,setView]=useState<'notes'|'calendar'>('notes');
  const [filter,setFilter]=useState<BoardFilter>('today'),[editor,setEditor]=useState<Editor|null>(null);
  const [pending,setPending]=useState<ReadonlySet<string>>(()=>new Set()),[mutationError,setMutationError]=useState(''),[notice,setNotice]=useState('');
@@ -61,7 +64,7 @@ export default function Blackboard({data,loading,error,busyIds,onRefresh,onCreat
  function close(){if(dismissed.current)return;dismissed.current=true;dialogRef.current?.close();onClose();}
  function guard(action:()=>void){if(editor&&(pendingRef.current.has(editor.id)||busyIds?.has(editor.id))){setNotice('Saving your note…');return;}if(dirty){nextAction.current=action;setDiscard(true);}else action();}
  function clearMessages(){setMutationError('');setNotice('');setConflict(null);}
- function openNew(){if(!data)return;guard(()=>{setView('notes');const draft=newDraft(data.day);setEditor({id:draft.id,base:null,draft,initial:{...draft}});clearMessages();});}
+ function openNew(){if(!data)return;guard(()=>{setSection('today');setView('notes');const draft=newDraft(data.day);setEditor({id:draft.id,base:null,draft,initial:{...draft}});clearMessages();});}
  function openNote(note:BoardNote){if(editor?.id===note.id)return;guard(()=>{const draft=boardDraftFromNote(note);setEditor({id:note.id,base:note,draft,initial:{...draft}});clearMessages();});}
  function chooseView(next:'notes'|'calendar'){if(next===view)return;guard(()=>{previousEditor.current=null;setView(next);setEditor(null);clearMessages();dialogRef.current?.querySelector<HTMLButtonElement>(`[data-board-view="${next}"]`)?.focus({preventScroll:true});});}
  function registerNoteButton(noteId:string,button:HTMLButtonElement|null){if(button)noteButtons.current.set(noteId,button);else noteButtons.current.delete(noteId);}
@@ -109,13 +112,16 @@ export default function Blackboard({data,loading,error,busyIds,onRefresh,onCreat
  return <dialog ref={dialogRef} className={styles.dialog} aria-labelledby={`${id}-title`} onCancel={event=>{event.preventDefault();event.stopPropagation();if(discard){setDiscard(false);nextAction.current=null;}else guard(close);}} onClose={()=>{if(!dialogRef.current?.open)close();}} onKeyDownCapture={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(discard){setDiscard(false);nextAction.current=null;}else guard(close);}}} onPointerDown={event=>{backdropPress.current=event.target===event.currentTarget&&outside(event);}} onPointerCancel={()=>{backdropPress.current=false;}} onClick={backdropClick}>
   <div className={styles.shell}>
    <header className={styles.header}><div><h2 id={`${id}-title`}>Blackboard</h2><p>Today{data&&<time dateTime={data.day}>{boardDateLabel(data.day)}</time>}<span>SGT</span></p></div><div className={styles.headerActions}><button ref={newRef} type="button" className={styles.newButton} disabled={!data||saving} onClick={openNew}><Plus size={16}/>New note</button><button type="button" className={styles.iconButton} aria-label="Close blackboard" disabled={saving} onClick={()=>guard(close)}><X size={20}/></button></div></header>
+   <div className={styles.views} role="group" aria-label="Blackboard sections"><button type="button" aria-pressed={section==='today'} onClick={()=>guard(()=>{setSection('today');setEditor(null);})}>Today To do</button><button type="button" aria-pressed={section==='opportunities'} onClick={()=>guard(()=>{setSection('opportunities');setEditor(null);})}>Active opportunities</button></div>
+   {section==='today'&&<>
    <div className={styles.views} role="tablist" aria-label="Blackboard views" onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();chooseView(event.key==='Home'?'notes':event.key==='End'?'calendar':view==='notes'?'calendar':'notes');}}}>{([{id:'notes',label:'Post-its',icon:StickyNote},{id:'calendar',label:'Calendar',icon:CalendarDays}] as const).map(item=><button key={item.id} id={`${id}-${item.id}-tab`} data-board-view={item.id} type="button" role="tab" aria-selected={view===item.id} aria-controls={`${id}-${item.id}-panel`} tabIndex={view===item.id?0:-1} disabled={saving} onClick={()=>chooseView(item.id)}><item.icon size={15}/>{item.label}</button>)}</div>
    <div className={`${styles.toolbar} ${view==='calendar'?styles.calendarToolbar:''}`}>{view==='notes'?<div className={styles.filters} role="group" aria-label="Filter notes">{filters.map(item=><button key={item.id} type="button" aria-pressed={filter===item.id} disabled={saving} onClick={()=>chooseFilter(item.id)}>{item.label}<span>{counts?counts[item.id]:'—'}</span></button>)}</div>:<span className={styles.calendarHint}>{data?.followups?'Meetings + email follow-ups':'Meetings from Google Calendar'}</span>}<button type="button" className={styles.iconButton} disabled={loading} aria-label="Refresh blackboard" onClick={()=>void refresh()}><RefreshCw size={16} className={loading?styles.spin:undefined}/></button></div>
+   </>}
    {discard&&<div className={styles.discard} role="alert"><p>Discard your unsaved note changes?</p><div><button ref={keepRef} type="button" className={styles.secondary} onClick={()=>{setDiscard(false);nextAction.current=null;titleRef.current?.focus();}}>Keep editing</button><button type="button" className={styles.danger} onClick={()=>{const action=nextAction.current;nextAction.current=null;setDiscard(false);action?.();}}>Discard changes</button></div></div>}
    {(error||mutationError)&&<div className={styles.error} role="alert"><span>{mutationError||error}</span><button type="button" disabled={loading} onClick={()=>void refresh()}><RefreshCw size={14}/>Refresh</button></div>}
    {notice&&<div className={styles.notice} role="status"><Check size={14}/>{notice}</div>}
-   <div className={`${styles.workspace} ${editor?styles.withEditor:''}`} role="tabpanel" id={`${id}-${view}-panel`} aria-labelledby={`${id}-${view}-tab`}>
-    {view==='calendar'?<section className={styles.calendarPane} aria-label="Calendar meetings"><BoardCalendar data={data} loading={loading} error={error} activeId={editor?.id} disabled={saving} onOpen={openNote} onRefresh={()=>void refresh()} registerButton={registerNoteButton}/></section>:<section className={styles.board} aria-label={`${filters.find(item=>item.id===filter)?.label} notes`} aria-busy={loading}>
+   <div className={`${styles.workspace} ${editor?styles.withEditor:''}`} role={section==='today'?'tabpanel':undefined} id={`${id}-${view}-panel`} aria-labelledby={section==='today'?`${id}-${view}-tab`:undefined}>
+    {section==='opportunities'?<BoardOpportunities data={data?.opportunities} onTag={onTag} onRefresh={onRefresh}/>:view==='calendar'?<section className={styles.calendarPane} aria-label="Calendar meetings"><BoardCalendar data={data} loading={loading} error={error} activeId={editor?.id} disabled={saving} onOpen={openNote} onRefresh={()=>void refresh()} registerButton={registerNoteButton}/></section>:<section className={styles.board} aria-label={`${filters.find(item=>item.id===filter)?.label} notes`} aria-busy={loading}>
      {!data?<div className={styles.empty}>{loading?<><LoaderCircle size={23} className={styles.spin}/><p>Loading the board…</p></>:<><StickyNote size={26}/><p>The board is unavailable.</p><button type="button" className={styles.secondary} onClick={()=>void refresh()}>Try again</button></>}</div>:<>
       {!notes.length&&!error&&<div className={styles.empty}>{filter==='done'?<CheckCheck size={30}/>:<StickyNote size={30}/>}<h3>{filter==='today'?'No notes for today':filter==='open'?'No open notes':'No finished notes yet'}</h3><p>{filter==='done'?'Mark a note done when it’s finished.':data.calendar.status==='current'?'Pin a task or a reminder.':'Calendar notes may still be waiting to sync.'}</p>{filter!=='done'&&<button type="button" className={styles.chalkButton} onClick={openNew}><Plus size={15}/>New note</button>}</div>}
       <div className={styles.notes}>{notes.map(note=><article key={note.id} className={`${styles.note} ${note.done?styles.done:''} ${editor?.id===note.id?styles.selectedNote:''} ${note.email?styles.emailNote:''}`} style={paper(note.color)} aria-busy={busy(note.id)}>
@@ -136,7 +142,7 @@ export default function Blackboard({data,loading,error,busyIds,onRefresh,onCreat
      </form>}
     </section>}
    </div>
-   <footer className={styles.syncFooter}><CalendarDays size={14}/><span>{data?boardSyncLabel(data.calendar):'Calendar status unavailable'}<small className={styles.syncCadence}>Source checks about every 15 min while your Mac and Scheduler are available.</small>{data?.followups&&<small className={styles.followupSync}><Mail size={11}/>{boardFollowupSyncLabel(data)}</small>}</span>{data&&['stale','error'].includes(data.calendar.status)&&<span className={styles.syncDot} aria-label="Calendar needs attention"/>}</footer>
+   {section==='today'&&<footer className={styles.syncFooter}><CalendarDays size={14}/><span>{data?boardSyncLabel(data.calendar):'Calendar status unavailable'}<small className={styles.syncCadence}>{data?.usage?.calendarSchedule?'Daily source checks: '+data.usage.calendarSchedule.times.join(' · ')+' SGT.':'See Low usage for the verified source schedule.'}</small>{data?.followups&&<small className={styles.followupSync}><Mail size={11}/>{boardFollowupSyncLabel(data)}</small>}</span>{data&&['stale','error'].includes(data.calendar.status)&&<span className={styles.syncDot} aria-label="Calendar needs attention"/>}</footer>}
   </div>
  </dialog>;
 }
