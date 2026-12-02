@@ -12,11 +12,7 @@ import JennSprite from './JennSprite';
 import dayPlate from '../public/office/ryan-hq-day.webp';
 import nightPlate from '../public/office/ryan-hq-night.webp';
 
-const places:Record<AgentId,{home:number;floor:'upstairs'|'downstairs'}>={
- scheduler:{home:19,floor:'downstairs'},outreach:{home:39,floor:'downstairs'},contacts:{home:59,floor:'downstairs'},
- manager:{home:29,floor:'upstairs'},designer:{home:72,floor:'upstairs'},jenn:{home:89,floor:'upstairs'},
- proposal:{home:79,floor:'downstairs'},research:{home:55,floor:'upstairs'},
-};
+import {officeLayout,officePlaces as places} from '../lib/office-layout.mjs';
 type RyanProps={status?:Status;size?:number;still?:boolean;pose?:string;manager?:boolean;agentId?:AgentId;palette?:Palette|null;jennOutfit?:JennOutfit};
 export const Ryan=memo(function Ryan(props:RyanProps){return props.agentId==='jenn'?<JennAvatar {...props}/>:<RyanSprite {...props}/>;});
 function JennAvatar({status='idle',size=132,still=false,pose,jennOutfit}:RyanProps){
@@ -50,7 +46,7 @@ function DigitalClock({onNightChange}:{onNightChange:(night:boolean)=>void}) {
   document.addEventListener('visibilitychange',onVisibility);window.addEventListener('focus',tick);window.addEventListener('pageshow',tick);
   return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',onVisibility);window.removeEventListener('focus',tick);window.removeEventListener('pageshow',tick);};
  },[onNightChange]);
- return <g className="office-clock" transform="translate(513 170)" role="img" aria-label={`Singapore time ${time}`} aria-live="off">
+ return <g className="office-clock" transform={`translate(${officeLayout.clock.join(' ')}) scale(.66)`} role="img" aria-label={`Singapore time ${time}`} aria-live="off">
   <rect x="-73" y="-29" width="146" height="58" rx="4" fill="#75634f"/>
   <rect x="-69" y="-25" width="138" height="50" rx="2" fill="#1d292c" stroke="#9b8261" strokeWidth="1"/>
   <text className="office-clock-digits" textAnchor="middle" y="1">{time}</text>
@@ -59,10 +55,11 @@ function DigitalClock({onNightChange}:{onNightChange:(night:boolean)=>void}) {
 }
 // Screen interiors stay registered to the Blender desk anchors. Furniture lives
 // in the plate; only these small status displays update with agent activity.
-function Monitor({x,y,agentId,color,active=false,kind='worker'}:{x:number;y:number;agentId:AgentId;color:string;active?:boolean;kind?:'worker'|'manager'|'designer'}) {
- return <g transform={`translate(${x} ${y})`} data-desk={kind} data-desk-state="occupied" data-agent={agentId}>
-  <rect x="1" y="-103" width={kind==='designer'?63:53} height="32" fill={active?'#233c42':'#29313b'}/>
-  {kind==='designer'?<g opacity={active?1:.55}><rect x="7" y="-97" width="16" height="19" fill="#c6a7df"/><rect x="27" y="-97" width="29" height="5" fill="#9cbcae"/><path d="M27-87H50M27-81H44" stroke="#c9be9d" strokeWidth="3"/></g>:<path d="M8-94H29M8-86H44M8-78H35" stroke={color} strokeWidth="3" opacity={active?.9:.3}/>}
+function Monitor({x,y,agentId,color,active=false}:{x:number;y:number;agentId:string|null;color:string;active?:boolean}) {
+ const m=officeLayout.monitor;
+ return <g transform={`translate(${x} ${y})`} data-desk={agentId==='manager'?'manager':'worker'} data-desk-state={agentId?'occupied':'vacant'} data-agent={agentId||undefined}>
+  <rect x={m.x} y={m.y} width={m.width} height={m.height} fill={active?'#233c42':'#233735'}/>
+  {agentId&&<path transform={`translate(${m.x} ${m.y})`} d="M6 7H28M6 15H44M6 23H35" stroke={color} strokeWidth="2" opacity={active?.9:.25}/>}
  </g>;
 }
 
@@ -85,7 +82,7 @@ const Actor=memo(function Actor({agent,index,state,mode,pendingCount,online,sele
   if(paused||hidden){freeze();return;}
   if(!['idle','offline','review'].includes(visualMode)){setX(home);position.current=home;setAmbient('idle');return;}
   if(selected){freeze();return;}
-  const act=()=>{const next=ambientStep(index,sequence.current++,position.current);const roam=agent.id==='manager'?3:agent.id==='designer'?.5:1.5;const target=Math.max(home-roam,Math.min(home+roam,next.x));setWalkDuration(next.duration);setAmbient(next.pose);setX(target);position.current=target;timer=setTimeout(act,next.duration);};
+  const act=()=>{const next=ambientStep(index,sequence.current++,position.current,home);const roam=agent.id==='manager'?1.5:agent.id==='designer'?.5:1;const target=Math.max(home-roam,Math.min(home+roam,next.x));setWalkDuration(next.duration);setAmbient(next.pose.startsWith('walk')?(Math.abs(target-position.current)<.05?'idle':target>position.current?'walk-right':'walk-left'):next.pose);setX(target);position.current=target;timer=setTimeout(act,next.duration);};
   const motionChanged=()=>{freeze();if(!reduced.matches)act();};
   if(reduced.matches)freeze();else timer=setTimeout(act,200+index*450);
   reduced.addEventListener('change',motionChanged);
@@ -93,7 +90,7 @@ const Actor=memo(function Actor({agent,index,state,mode,pendingCount,online,sele
  },[visualMode,home,index,paused,hidden,selected,agent.id]);
  const pose=agent.id==='research'||agent.id==='jenn'?'idle':celebrating?'celebrate':mode==='attention'?'attention':mode==='working'?'working':ambient;
  const bubble=activityBubble(state,online);
- return <div ref={actor} className={`world-ryan ${styles.actor} ${agent.id==='research'?styles.researchSpot:''} ${floor} ${agent.id} ${visualMode} ${mode==='review'&&!celebrating?'settled-review':''} ${selected?'selected':''}`} style={{left:`${x}%`,'--agent-color':agent.color,'--walk-duration':`${walkDuration}ms`,'--sprite-duration':['idle','seated'].includes(pose)?'2.4s':pose.startsWith('walk')?'.85s':'1.2s'} as React.CSSProperties} role="group" aria-label={agent.name} data-pose={pose} data-floor={floor}>
+ return <div ref={actor} className={`world-ryan ${styles.actor} ${agent.id==='research'?styles.researchSpot:''} ${floor} ${agent.id} ${visualMode} ${mode==='review'&&!celebrating?'settled-review':''} ${selected?'selected':''}`} style={{left:`${x}%`,top:`${officeLayout.feet[floor]/officeLayout.size[1]*100}%`,'--agent-color':agent.color,'--walk-duration':`${walkDuration}ms`,'--sprite-duration':['idle','seated'].includes(pose)?'2.4s':pose.startsWith('walk')?'.85s':'1.2s'} as React.CSSProperties} role="group" aria-label={agent.name} data-pose={pose} data-floor={floor}>
   <button type="button" className={styles.chatHit} onClick={()=>onSelect(agent.id)} aria-label={`Talk to ${agent.name}${mode==='attention'?', needs attention':''}${pendingCount?`, ${pendingCount} unfinished task${pendingCount===1?'':'s'}`:''}`}/>
   {mode==='attention'&&<span className="attention-marker" aria-label="Needs attention">!</span>}
   {celebrating&&<><span className="yay-marker">yay!</span><span className="confetti" aria-hidden="true">{Array.from({length:8},(_,i)=><i key={i} style={{'--i':i} as React.CSSProperties}/>)}</span></>}
@@ -110,16 +107,14 @@ function Office({states,selected,onSelect,onProfile,night,onNightChange,paused,r
  const boardDate=boardDay?new Intl.DateTimeFormat('en-SG',{timeZone:'Asia/Singapore',day:'numeric',month:'short'}).format(new Date(`${boardDay}T00:00:00+08:00`)):'';
  useEffect(()=>{if(selected&&camera.current){const el=camera.current;el.scrollTo({left:el.scrollWidth*places[selected].home/100-el.clientWidth/2,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}},[selected]);
  const working=(id:AgentId)=>states.find(s=>s.id===id)?.status==='working';
- return <div ref={camera} className={`office-camera ${night?'night':'day'} ${paused||hidden?'motion-paused':''}`}><div className="office-world office-world--duplex">
-  <svg className={`world-art ${styles.scene}`} viewBox="0 0 1100 800" preserveAspectRatio="none" role="img" aria-label="A two-storey office. Inbox Ryan, Outreach Ryan, Network Ryan, and Proposal Ryan have four desks downstairs. Manager Ryan and Designer Ryan have desks upstairs. Secretary Jenn idles beside Designer’s desk, away from the clock. Research Ryan idles upstairs to Designer’s left, with separate space for each agent.">
+ return <div ref={camera} className={`office-camera ${night?'night':'day'} ${paused||hidden?'motion-paused':''}`}><div className={`office-world office-world--duplex ${styles.world}`}>
+  <svg className={`world-art ${styles.scene}`} viewBox="0 0 1100 800" preserveAspectRatio="none" role="img" aria-label="A cosy two-storey office with four desks downstairs and two upstairs. Manager's glass suite is on the left, with Jenn by the couch and fireplace. Designer has the right upstairs desk, with Research beside him.">
    <image href={night?nightPlate.src:dayPlate.src} width="1100" height="800" preserveAspectRatio="none"/>
-   <g transform="translate(513 118)"><rect x="-73" y="-11" width="146" height="26" rx="2" fill="#292e34" stroke="#73634c"/><text className="office-sign-lettering" textAnchor="middle" y="6">Ryan HQ</text></g>
+   <g transform={`translate(${officeLayout.sign.join(' ')}) scale(.75)`}><rect x="-73" y="-11" width="146" height="26" rx="2" fill="#292e34" stroke="#73634c"/><text className="office-sign-lettering" textAnchor="middle" y="6">Ryan HQ</text></g>
    <DigitalClock onNightChange={onNightChange}/>
-   <Monitor x={319} y={297} agentId="manager" color="#efdab0" active={working('manager')} kind="manager"/>
-   <Monitor x={759} y={297} agentId="designer" color="#c6a7df" active={working('designer')} kind="designer"/>
-   {(['scheduler','outreach','contacts','proposal'] as const).map(id=><Monitor key={id} x={places[id].home*11} y={598} agentId={id} color={agents.find(a=>a.id===id)!.color} active={working(id)}/>)}
+   {officeLayout.desks.map(d=><Monitor key={`${d.floor}-${d.x}`} x={d.x} y={d.y} agentId={d.agent} color={agents.find(a=>a.id===d.agent)?.color||'#68746c'} active={d.agent?working(d.agent as AgentId):false}/>)}
   </svg>
-  {onBoard&&<button type="button" className={styles.blackboard} onClick={onBoard} aria-label={`Open today's blackboard${boardDate?`, ${boardDate}, Singapore time`:''}${boardNotes.length?`, ${boardNotes.filter(note=>!note.done).length} open notes`:''}`} aria-haspopup="dialog"><span className={styles.boardTitle}>Today {boardDate&&<time dateTime={boardDay}>{boardDate}</time>}</span><span className={styles.boardPapers}>{boardNotes.slice(0,4).map((note,i)=><span key={note.id} className={`${styles.boardPaper} ${note.done?styles.paperDone:''}`} style={{'--paper-tilt':`${i%2?3:-3}deg`,'--paper-color':({yellow:'#f0d98f',peach:'#eab9a0',mint:'#bbd3b0',blue:'#b7cfdc',lavender:'#cfc0dc'} as Record<string,string>)[note.color||'yellow']||'#f0d98f'} as React.CSSProperties}>{note.email&&<span className={styles.boardPaperTime}>✉ {note.email.kind==='availability_review'?'Review':'Follow-up'} · {boardNoteTime(note)}</span>}{note.calendar&&<span className={styles.boardPaperTime}>{note.calendar.allDay?'All day':boardTimeLabel(note.calendar.start)}</span>}<span className={styles.boardPaperText}>{note.title}</span></span>)}{!boardNotes.length&&<span className={styles.boardEmpty}>Pin a note <span>+</span></span>}</span><span className={styles.chalk}/></button>}
+  {onBoard&&<button type="button" className={styles.blackboard} style={{left:`${officeLayout.board.x/11}%`,top:`${officeLayout.board.y/8}%`,width:`${officeLayout.board.width/11}%`,height:`${officeLayout.board.height/8}%`}} onClick={onBoard} aria-label={`Open today's blackboard${boardDate?`, ${boardDate}, Singapore time`:''}${boardNotes.length?`, ${boardNotes.filter(note=>!note.done).length} open notes`:''}`} aria-haspopup="dialog"><span className={styles.boardTitle}>Today {boardDate&&<time dateTime={boardDay}>{boardDate}</time>}</span><span className={styles.boardPapers}>{boardNotes.slice(0,4).map((note,i)=><span key={note.id} className={`${styles.boardPaper} ${note.done?styles.paperDone:''}`} style={{'--paper-tilt':`${i%2?3:-3}deg`,'--paper-color':({yellow:'#f0d98f',peach:'#eab9a0',mint:'#bbd3b0',blue:'#b7cfdc',lavender:'#cfc0dc'} as Record<string,string>)[note.color||'yellow']||'#f0d98f'} as React.CSSProperties}>{note.email&&<span className={styles.boardPaperTime}>✉ {note.email.kind==='availability_review'?'Review':'Follow-up'} · {boardNoteTime(note)}</span>}{note.calendar&&<span className={styles.boardPaperTime}>{note.calendar.allDay?'All day':boardTimeLabel(note.calendar.start)}</span>}<span className={styles.boardPaperText}>{note.title}</span></span>)}{!boardNotes.length&&<span className={styles.boardEmpty}>Pin a note <span>+</span></span>}</span><span className={styles.chalk}/></button>}
   {agents.map((agent,index)=>{const state=states.find(a=>a.id===agent.id)||emptyAgents.find(a=>a.id===agent.id)!;return <Actor key={agent.id} agent={agent} index={index} state={state} mode={avatarMode(state,reviewed,online)} pendingCount={pendingCounts?(pendingCounts[agent.id]||0):(needsReview(state,reviewed)?1:0)} online={online} selected={selected===agent.id} onSelect={onSelect} onProfile={onProfile} paused={paused} hidden={hidden}/>;})}
   <div className="world-vignette"/>
  </div></div>;

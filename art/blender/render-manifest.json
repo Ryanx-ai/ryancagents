@@ -9,23 +9,104 @@
     2200,
     1600
   ],
+  "layout": {
+    "size": [
+      1100,
+      800
+    ],
+    "feet": {
+      "upstairs": 300,
+      "downstairs": 600
+    },
+    "desks": [
+      {
+        "x": 235,
+        "y": 291,
+        "floor": "upstairs",
+        "agent": "manager"
+      },
+      {
+        "x": 790,
+        "y": 291,
+        "floor": "upstairs",
+        "agent": "designer"
+      },
+      {
+        "x": 210,
+        "y": 591,
+        "floor": "downstairs",
+        "agent": "scheduler"
+      },
+      {
+        "x": 430,
+        "y": 591,
+        "floor": "downstairs",
+        "agent": "outreach"
+      },
+      {
+        "x": 650,
+        "y": 591,
+        "floor": "downstairs",
+        "agent": "contacts"
+      },
+      {
+        "x": 870,
+        "y": 591,
+        "floor": "downstairs",
+        "agent": "proposal"
+      }
+    ],
+    "standing": {
+      "research": {
+        "x": 620,
+        "floor": "upstairs"
+      }
+    },
+    "jenn": {
+      "x": 435,
+      "floor": "upstairs"
+    },
+    "clock": [
+      550,
+      76
+    ],
+    "sign": [
+      550,
+      44
+    ],
+    "board": {
+      "x": 335,
+      "y": 72,
+      "width": 115,
+      "height": 95
+    },
+    "monitor": {
+      "x": -25,
+      "y": -98,
+      "width": 54,
+      "height": 32
+    }
+  },
+  "source": "art/blender/render_cosy.py",
+  "layoutRevision": "Ryan: four downstairs, two upstairs, Manager suite left, fullscreen",
+  "conceptSha256": "5703dc0bcc9b735cfea61405824265f39cc1221bee0a4458534e40924ba5f4d5",
   "spriteLayers": "Runtime only; never baked into renders",
-  "sharedGeometrySha256": "cf0a45d965d33852b57663223b731b01a930943eda0f4650a3258b7f5b909d97",
-  "maximumProjectionErrorPixels": 0.000095367431640625,
+  "sharedGeometrySha256": "6d8b2a47691d631cf0394b55742de2dd1ec86e12a4725938f26f32b0b99890fc",
+  "maximumProjectionErrorPixels": 0.0001125335693359375,
   "plates": [
     {
       "mode": "day",
       "file": "ryan-hq-day.webp",
-      "bytes": 172068,
-      "sha256": "ccacec47abc0a1905bc0249e7776309b44a7ae63fe656892fd8fe00027c097ba",
-      "sourceSha256": "6f5536287b1951686d37b9b2b1902c5ca8b0e96ca3f13b05e1a6baa07094e3a4"
+      "bytes": 155256,
+      "sha256": "2edcc5fd2d48e5f554d273ba21c8c30b3d691d2b287ac3d8de09c9c95cbaeeca",
+      "sourceSha256": "3f1c374201f0bf1786710e794459050bf78280dc225ca2eabfb3867ef496bebf"
     },
     {
       "mode": "night",
       "file": "ryan-hq-night.webp",
-      "bytes": 187438,
-      "sha256": "4ec5c984aed348165496568f4c44e5c960f553c371ff60f33424bd0431d82b85",
-      "sourceSha256": "d6f8f6fcb47d621fedfafa6d160393e09ec0c324c6d2d95084501a6666b35057"
+      "bytes": 163016,
+      "sha256": "077216843441999b0b6c822652f036815e3e624e9434178604225499459475cc",
+      "sourceSha256": "5a203bd5ece3b15d2a8a53d1bb717666609c5edc79038d172b436517d9657b15"
     }
   ]
 }

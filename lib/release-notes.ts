@@ -1,9 +1,10 @@
-// User-facing summary of docs/2026-11-30-office-update.md. Small updates keep
-// the existing named release; these notes do not drive update availability.
+// User-facing notes for the named release. Routine fixes do not advance the
+// version automatically; update availability is owned by release.mjs.
 export const releaseNotes={
  date:'2026-12-02',
  dateLabel:'2 December 2026',
  items:[
+  {title:'A cosier HQ',text:'A fullscreen office with four desks downstairs and two upstairs. Manager’s glass suite is on the left, with Jenn by the fireplace; Research stays beside Designer. Day and night have matching window light.'},
   {title:'Opportunities on the blackboard',text:'Switch between Today To do and the dated Manager opportunity snapshot. Star priorities and flag items for your attention; tags stay on this board and do not send or schedule anything.'},
   {title:'Workspace preview',text:'The HQ menu now includes a clearly labelled New Workspace preview. Your current office stays selected; workspace creation is coming later.'},
   {title:'Research Ryan',text:'Open your existing Research chat beside Designer, with a white lab coat and the same saved chat history.'},

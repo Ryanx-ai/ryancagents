@@ -1,0 +1,78 @@
+{
+  "size": [
+    1100,
+    800
+  ],
+  "feet": {
+    "upstairs": 300,
+    "downstairs": 600
+  },
+  "desks": [
+    {
+      "x": 235,
+      "y": 291,
+      "floor": "upstairs",
+      "agent": "manager"
+    },
+    {
+      "x": 790,
+      "y": 291,
+      "floor": "upstairs",
+      "agent": "designer"
+    },
+    {
+      "x": 210,
+      "y": 591,
+      "floor": "downstairs",
+      "agent": "scheduler"
+    },
+    {
+      "x": 430,
+      "y": 591,
+      "floor": "downstairs",
+      "agent": "outreach"
+    },
+    {
+      "x": 650,
+      "y": 591,
+      "floor": "downstairs",
+      "agent": "contacts"
+    },
+    {
+      "x": 870,
+      "y": 591,
+      "floor": "downstairs",
+      "agent": "proposal"
+    }
+  ],
+  "standing": {
+    "research": {
+      "x": 620,
+      "floor": "upstairs"
+    }
+  },
+  "jenn": {
+    "x": 435,
+    "floor": "upstairs"
+  },
+  "clock": [
+    550,
+    76
+  ],
+  "sign": [
+    550,
+    44
+  ],
+  "board": {
+    "x": 335,
+    "y": 72,
+    "width": 115,
+    "height": 95
+  },
+  "monitor": {
+    "x": -25,
+    "y": -98,
+    "width": 54,
+    "height": 32
+  }
+}

@@ -1,3 +1,7 @@
+# Current approved cosy office
+
+The current production scene is the six-desk fullscreen cosy cutaway. See [COSY-OFFICE.md](COSY-OFFICE.md) for its shared layout, reproduction, validation and rollback. The document below records the retained previous perspective release.
+
 # Ryan HQ 2.5D office
 
 Original Blender geometry and procedural materials. Sprites, agent identities,

@@ -392,4 +392,5 @@ def build(night):
     (OUT/('ryan-hq-'+label+'.json')).write_text(json.dumps(receipt,indent=2)+'\n')
     print('RYAN_RENDER_COMPLETE '+label,flush=True)
 
-for night in ([True] if '--night-only' in ARGS else [False] if '--day-only' in ARGS else [False,True]):build(night)
+if __name__ == '__main__':
+    for night in ([True] if '--night-only' in ARGS else [False] if '--day-only' in ARGS else [False,True]):build(night)
