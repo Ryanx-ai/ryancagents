@@ -45,3 +45,7 @@ test('schema drift and incomplete bounded source are rejected rather than wiping
  const v=fixture();v.mainHeaders=v.mainHeaders.filter(h=>h!=='UEN');assert.throws(()=>project(v),/headers changed/);
  const missing=fixture();missing.spreadsheetId='wrong';assert.throws(()=>project(missing),/shape/);
 });
+test('manual changes to Contact Map route remain inspectable behind a stronger current hold',()=>{
+ const v=fixture();v.main=[row('Held Route')];v.map=[{row:2,values:['Held Route','','','','','Old route suggestion','','','WARM / MANUAL HOLD\nNext: Await client availability.']}];
+ const first=project(v).records[0];v.map[0].values[5]='Ryan edited the route directly in the sheet';const next=project(v).records[0];assert.equal(next.id,first.id);assert.equal(next.category,'routing_or_verification_hold');assert.match(next.limits,/Ryan edited the route directly in the sheet/);assert.notEqual(next.limits,first.limits);assert.match(next.nextAction,/Await client/);
+});

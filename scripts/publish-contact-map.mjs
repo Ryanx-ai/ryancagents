@@ -12,7 +12,7 @@ async function request(method,body){const config=await read(path.join(root,'.loc
 try{
  await mkdir(dir,{recursive:true,mode:0o700});await chmod(dir,0o700);
  const args=process.argv.slice(2),flag=name=>args.includes(name),arg=name=>args[args.indexOf(name)+1];
- const manager=await read(managerFile),managerInfo=await stat(managerFile),contextHash=digest(manager);let journal=null;try{journal=await read(path.join(dir,'journal.json'));}catch(e){if(e.code!=='ENOENT')throw Error('Sync journal unreadable; preserved');}
+ const manager=await read(managerFile),managerInfo=await stat(managerFile),contextHash=digest([manager,await readFile(path.join(root,'lib/contact-map-opportunities.mjs'),'utf8'),await readFile(path.join(root,'scripts/contact-map-reader.js'),'utf8')]);let journal=null;try{journal=await read(path.join(dir,'journal.json'));}catch(e){if(e.code!=='ENOENT')throw Error('Sync journal unreadable; preserved');}
  if(flag('--preflight')){console.log(JSON.stringify({sourceModifiedAt:journal?.sourceSync?.sourceModifiedAt||null,contextUnchanged:journal?.contextHash===contextHash,hasSnapshot:!!journal?.sourceSync,watchNames:manager.records.map(r=>r.account),watchEmails:[...new Set(manager.records.flatMap(r=>String(r.email||'').toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g)||[]))]}));}
  else if(flag('--readback')){const result=await request('GET');await atomic('readback.json',result);console.log(JSON.stringify({ok:true,boardRevision:result.boardRevision,records:result.opportunities?.records.length||0,sourceSync:result.opportunities?.sourceSync||null}));}
  else if(flag('--error')||flag('--unchanged')){
