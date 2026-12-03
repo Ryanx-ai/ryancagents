@@ -1,11 +1,12 @@
 // User-facing notes for the named release. Routine fixes do not advance the
 // version automatically; update availability is owned by release.mjs.
 export const releaseNotes={
- date:'2026-12-02',
- dateLabel:'2 December 2026',
+ date:'2026-12-03',
+ dateLabel:'3 December 2026',
  items:[
+  {title:'A clearer daily board',text:'A crisp clock supports Singapore or automatic device time. Use the left-side Calendar, Active deals and Tasks shortcuts. Add, edit or remove deals on this board; manual changes survive Manager snapshots. Dated Manager tasks keep your Done status and edits. Calendar scheduling remains in Singapore time.'},
   {title:'A cosier HQ',text:'A fullscreen office with four desks downstairs and two upstairs. Manager’s glass suite is on the left, with Jenn by the fireplace; Research stays beside Designer. Day and night have matching window light.'},
-  {title:'Opportunities on the blackboard',text:'Switch between Today To do and the dated Manager opportunity snapshot. Star priorities and flag items for your attention; tags stay on this board and do not send or schedule anything.'},
+  {title:'Opportunities on the blackboard',text:'Browse the dated Manager opportunity snapshot and your own additions. Star priorities and flag items for your attention; tags stay on this board and do not send or schedule anything.'},
   {title:'Workspace preview',text:'The HQ menu now includes a clearly labelled New Workspace preview. Your current office stays selected; workspace creation is coming later.'},
   {title:'Research Ryan',text:'Open your existing Research chat beside Designer, with a white lab coat and the same saved chat history.'},
   {title:'Low usage',text:'Slow idle browser checks independently of your saved animation setting. Check and control the runtime on your paired Mac; saved and applied states are shown separately. Source automation schedules remain read-only.'},

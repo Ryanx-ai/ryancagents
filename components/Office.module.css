@@ -74,26 +74,6 @@
   .actor { --profile-target: 44px; }
 }
 
-.blackboard {
- position:absolute; min-height:98px;
- z-index:2; display:flex; flex-direction:column; padding:6px 6px 9px;
- text-align:left; background:#26332f; color:#e1dfc7;
- border:4px solid #8c7050; border-radius:2px;
- box-shadow:inset 0 0 0 2px #18231e, 0 4px 0 #3f382c, 3px 7px 7px #1119;
-}
-.blackboard:hover { border-color:#b09268; }
-.blackboard:focus-visible { outline:3px solid #f2d394; outline-offset:5px; }
-.boardTitle { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e1dfc733; padding-bottom:6px; font-family:'Space Grotesk',sans-serif; font-size:11px; }
-.boardTitle>time { font-size:9px; font-weight:400; opacity:.85; white-space:nowrap; }
-.boardPapers { display:grid; grid-template-columns:1fr 1fr; gap:4px; flex:1; min-height:0; padding:9px 0 0; }
-.boardPaper { min-width:0; overflow:hidden; padding:4px 3px; background:var(--paper-color); color:#303a34; box-shadow:1px 3px 0 #1115; transform:rotate(var(--paper-tilt)); font-size:7px; line-height:1.3; overflow-wrap:anywhere; }
-.boardPaperTime { display:block; margin-bottom:3px; font-weight:750; font-variant-numeric:tabular-nums; }
-.boardPaperText { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-.paperDone { opacity:.55; text-decoration:line-through; }
-.boardEmpty { grid-column:1/-1; align-self:center; justify-self:center; font-size:11px; color:#c8d3bf; }
-.boardEmpty>span { display:block; text-align:center; margin-top:5px; font-size:22px; opacity:.5; }
-.chalk { position:absolute; height:3px; width:18px; bottom:-3px; right:12px; background:#e9e4cf; transform:rotate(-4deg); box-shadow:-25px 0 #b0c2ac; }
-@media(max-height:660px) { .blackboard { padding:6px 7px 8px; border-width:4px; }.boardTitle { font-size:11px; padding-bottom:3px; }.boardPapers { gap:5px; padding-top:6px; }.boardPaper { padding:4px; font-size:8px; -webkit-line-clamp:2; } }
 .unfinishedCount { min-width:16px;padding:2px 4px;border-radius:4px;background:#e6bf8330;color:#ffdfac;font-size:9px;font-weight:600;text-align:center; }
 
 .nameplate > span:not(.unfinishedCount) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -107,9 +87,6 @@
 .world :global(.thought-bubble) { max-width:150px; padding:7px 9px; }
 .world :global(.world-vignette) { box-shadow:inset 0 0 80px 8px #17130c26; background:none; }
 @media(max-height:500px) {
- .blackboard { min-height:0; padding:4px; }
- .boardPapers { display:none; }
- .boardTitle { border:0; }
  .world .actor .nameplate:global(.actor-name) { top:calc(100% - 3px); }
  :global(.game-shell .hud-bottom) { bottom:2px; }
 }

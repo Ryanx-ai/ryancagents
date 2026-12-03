@@ -34,3 +34,18 @@ The current app cannot simply be statically exported into Tauri unchanged: its `
 5. **Updates and recovery.** A signed update channel (or a clear manual update flow), preserved settings/history, one bridge instance, crash logs without secrets, and tests covering relaunch, reboot, sleep/wake, offline operation, logout and uninstall. Hosted content must not inherit Node or unrestricted native access. [Electron security guidance](https://www.electronjs.org/docs/latest/tutorial/security/)
 
 The first desktop proof should use the existing HQ sign-in and a read-only bridge health check. Only after unlock, voice, links, restart behavior and runtime boundaries pass should we build a downloadable artifact. No package is being produced as part of this assessment.
+
+## 3 December 2026 — future desktop brief
+
+Receipt/prime only for Jenn. Desktop implementation, packaging and migration have not started; Jenn and public tethr development remain paused.
+
+- **Lowest effort now:** Safari Add to Dock gives HQ its own app window and Dock entry, retaining the hosted service. Allow roughly 5–15 minutes for setup and a sign-in/link check; this is an estimate, not a performed installation. Its separate website storage means local display preferences may need setting again. [Apple](https://support.apple.com/en-us/104996)
+- **Future downloadable HQ:** a thin Tauri or Electron shell can reuse the existing web app and paired Mac bridge. Rough engineering estimate: 1–2 days for a compatibility prototype, then 3–7 additional days for signing/notarization, updates, clean-Mac onboarding, sleep/restart/offline and voice/link tests. Bundling the bridge or supporting more machines can extend that. Prefer a signed `.app` in a `.dmg`; consider `.pkg` only if installing managed companion components. [Tauri](https://v2.tauri.app/distribute/dmg/)
+- **Full native/offline rewrite:** several weeks or more, because the Next.js server routes, private storage and Mac runtime need explicit replacements. This is unnecessary merely to avoid opening a browser. Refocus's architecture was not identified in the bounded local check, so no claim is made that it uses any of these stacks.
+- **Access/runtime boundary:** preserve the two existing keys and relock on reload; neither a shell nor a Dock app automatically makes HQ safer, grants 2FA, runs agents while the Mac is off, or removes hosting costs. Keep hosted content separate from native privileges and retain the narrow paired bridge. [Electron security guidance](https://www.electronjs.org/docs/latest/tutorial/security/)
+
+### Codex usage-meter feasibility
+
+The Codex app's read-only usage tool returns genuine account limit windows and credits. Official app-server documentation also exposes `account/rateLimits/read` and update notifications, which do not require starting a model turn. The current HQ bridge uses `codex queue` and session observation, not this protocol. [Codex app-server](https://developers.openai.com/codex/app-server)
+
+A single read-only probe through the installed `codex app-server proxy` could not connect to its existing control socket. No daemon was started, credentials read, model invoked or reset consumed. Therefore automatic HQ usage sync is **deferred**, rather than displaying chat-log counters or a frozen balance as live credits. A later bounded integration can validate a supported authenticated runtime connection and publish only whitelisted balances/reset times with a real checked-at and unavailable state. This is distinct from the existing source-cadence receipt called `usage` in the board; that receipt is not a credit balance.

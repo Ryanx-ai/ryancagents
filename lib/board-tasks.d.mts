@@ -1,0 +1,10 @@
+import type {BoardNoteDraft} from './board.mjs';
+export type DailyTask={id:string;title:string;owner:'Ryan';status:'todo'|'waiting';priority?:'normal'|'high';detail:string;contact?:string;time:string|null;sourceUrl?:string};
+export type DailyTasksSnapshot={schemaVersion:1;date:string;timeZone:'Asia/Singapore';preparedAt:string;source:string;mode:'manual_daily_snapshot';tasks:DailyTask[];limits:string};
+export type DailyTasksReceipt={ok:true;changed:boolean;date:string;mode:'manual_daily_snapshot';added:number;kept:number;total:number};
+export const DAILY_TASK_LIMIT:number;
+export const DAILY_TASK_BYTES:number;
+export function dailyTaskNoteId(id:string):string;
+export function validateDailyTasks(value:unknown,now?:number):DailyTasksSnapshot;
+export function projectDailyTasks(value:unknown,now?:number):BoardNoteDraft[];
+export function ingestDailyTasks(state:any,value:unknown,now?:number):{changed?:boolean;value:DailyTasksReceipt};

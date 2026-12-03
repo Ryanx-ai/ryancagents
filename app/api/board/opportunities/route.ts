@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 import {authorized,bridgeAuthorized,sameOrigin,botCheckResponse} from '../../../../lib/server';
 import {storageErrorResponse} from '../../../../lib/storage';
 import {mutateBoardState} from '../../../../lib/board-storage';
-import {validateOpportunitySnapshot,ingestOpportunities,validateOpportunityTag,updateOpportunityTag} from '../../../../lib/board-opportunities.mjs';
+import {validateOpportunitySnapshot,ingestOpportunities,validateOpportunityTag,updateOpportunityTag,validateOpportunityEdit,updateOpportunity} from '../../../../lib/board-opportunities.mjs';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 const headers={'Cache-Control':'private, no-store'};
 async function body(req:Request,limit:number){
@@ -17,6 +17,6 @@ export async function PUT(req:Request){
 }
 export async function PATCH(req:Request){
  if(!authorized(req)||!sameOrigin(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});const denied=await botCheckResponse();if(denied)return denied;
- let input;try{input=validateOpportunityTag(await body(req,2048));}catch{return NextResponse.json({error:'Invalid manual tag.'},{status:400,headers});}
- try{return NextResponse.json(await mutateBoardState(s=>updateOpportunityTag(s,input)),{headers});}catch(e){return storageErrorResponse(e,'Tag could not be saved. Refresh before retrying.');}
+ let input;try{const raw=await body(req,16384);input=raw?.op===undefined?validateOpportunityTag(raw):validateOpportunityEdit(raw);}catch{return NextResponse.json({error:'Invalid opportunity change.'},{status:400,headers});}
+ try{return NextResponse.json(await mutateBoardState(s=>'op' in input?updateOpportunity(s,input):updateOpportunityTag(s,input)),{headers});}catch(e){return storageErrorResponse(e,'Opportunity could not be saved. Refresh before retrying.');}
 }

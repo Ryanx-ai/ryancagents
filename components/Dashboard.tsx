@@ -4,6 +4,8 @@ import {memo,useEffect,useState,useCallback,useRef,useMemo} from 'react';
 import dynamic from 'next/dynamic';
 import {Activity,GitBranch,SlidersHorizontal,Sun,Moon,Pause,Play,LockKeyhole,X,Send,ArrowUpRight,BarChart3,Radio,Maximize,Minimize,Gamepad2,RefreshCw,Search,LogOut,Info,ClipboardList,Bell,ChevronDown} from 'lucide-react';
 import Office,{Ryan} from './Office';
+import OfficeClock from './OfficeClock';
+import OfficeBoard,{type BoardTab} from './OfficeBoard';
 import HqBrand from './HqBrand';
 import LowUsageControl from './LowUsageControl';
 import useLowPower from './useLowPower';
@@ -12,7 +14,6 @@ import OfficeLighting,{LightingOptions,type LightingMode} from './OfficeLighting
 import CharacterCard from './CharacterCard';
 import {WardrobeProvider} from './WardrobeProvider';
 import {useBlackboard} from './useBlackboard';
-import {boardNotesForView} from '../lib/board-view';
 import profileStyles from './DashboardProfiles.module.css';
 import ChatHistory from './ChatHistory';
 import ManagerResources from './ManagerResources';
@@ -40,7 +41,6 @@ const DesignerVoiceInput=dynamic(()=>import('./DesignerVoiceInput'),{ssr:false})
 const Workflow=dynamic(()=>import('./Workflow'),{loading:()=> <div className="panel-loading"><RefreshCw className="spin" size={22}/></div>});
 type Message=ChatMessage;
 const noExpired:Record<string,boolean>={};
-const noBoardNotes:ReturnType<typeof boardNotesForView>=[];
 const MemoAgentDock=memo(AgentDock);
 function sameRecord(a:object|undefined,b:object){return !!a&&Object.keys(a).length===Object.keys(b).length&&Object.entries(b).every(([key,value])=>(a as Record<string,unknown>)[key]===value);}
 function retainSnapshot(previous:Snapshot|null,next:Snapshot|null):Snapshot|null{
@@ -98,6 +98,7 @@ function OfficeDashboard(){
  const [wardrobe,setWardrobe]=useState<AgentId|null>(null);
  const [creatingAgent,setCreatingAgent]=useState(false);
  const [boardOpen,setBoardOpen]=useState(false);
+ const [boardEntry,setBoardEntry]=useState<{tab:BoardTab;noteId?:string}>({tab:'calendar'});
  const [imageDrag,setImageDrag]=useState(false),[remindersOpen,setRemindersOpen]=useState(false);
  const [panel,setPanel]=useState<Panel>(null);
  const [autoNight,setAutoNight]=useState(true);
@@ -182,8 +183,8 @@ function OfficeDashboard(){
  const studioEpoch=authEpoch.current;
  const studioAuthorized=()=>!!tokenRef.current&&tokenRef.current===sessionToken&&authEpoch.current===studioEpoch&&!demo;
  const board=useBlackboard(demo?null:sessionToken,boardDay,request,boardOpen);
- const todayNotes=useMemo(()=>board.data?boardNotesForView({...board.data,day:boardDay},'today'):noBoardNotes,[board.data,boardDay]);
- const openBoard=useCallback(()=>{setSelected(null);setPanel(null);setBoardOpen(true);void board.refresh();},[board.refresh]);
+ const openBoardAt=useCallback((tab:BoardTab='calendar',noteId?:string)=>{setSelected(null);setPanel(null);setBoardEntry({tab,noteId});setBoardOpen(true);void board.refresh();},[board.refresh]);
+ const openBoard=useCallback(()=>openBoardAt('calendar'),[openBoardAt]);
  const readPolicy=useRef({lowPower:lowPower.enabled,chatOpen:!!selected});
  readPolicy.current={lowPower:lowPower.enabled,chatOpen:!!selected};
  const idleDelay=()=>activityPollInterval(readPolicy.current.lowPower,readPolicy.current.chatOpen);
@@ -332,7 +333,9 @@ function OfficeDashboard(){
  async function toggleFullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{setError('Fullscreen is unavailable in this browser.');}}
  function toggleDemo(){const epoch=Date.now();setDemo(value=>!value);setDemoEpoch(epoch);setDemoReviewed({});setDemoCompleted({...Object.fromEntries(demoHistory(epoch).completions.filter(item=>item.agentId==='contacts').map(item=>[item.id,true])),[completionKey('outreach',new Date(epoch-20*60000).toISOString())!]:true});}
  return <div className={`game-shell ${unlock?'office-locked':''}`}><div className="office-stage" inert={unlock} aria-hidden={unlock?true:undefined}>
-  <Office states={states} selected={selected} onSelect={choose} onProfile={setProfile} night={night} onNightChange={setAutoNight} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} reviewed={reviews} pendingCounts={pendingCounts} online={online} boardNotes={todayNotes} boardDay={boardDay} onBoard={openBoard}/>
+  <Office states={states} selected={selected} onSelect={choose} onProfile={setProfile} night={night} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} reviewed={reviews} pendingCounts={pendingCounts} online={online}/>
+  <OfficeClock onNightChange={setAutoNight}/>
+  <OfficeBoard data={demo?null:board.data} error={board.error} busyIds={board.busyIds} onOpen={openBoardAt} onUpdate={board.update} hidden={!!selected||!!panel||boardOpen||!!profile||!!wardrobe||creatingAgent}/>
   <div className="hud-top-left"><HqBrand onClick={()=>{setSelected(null);setPanel(null);}}/>{demo&&<button className="demo-badge" onClick={()=>setDemo(false)}>Demo <X size={12}/></button>}</div>
   <div className="hud-top-right"><LowUsageControl request={demo?undefined:request} calendar={board.data?.calendar} key={unlock?'usage-locked':'usage-unlocked'} lowPower={lowPower.enabled} onChange={lowPower.setEnabled} usage={demo?null:board.data?.usage??null} loading={board.loading} error={demo?'Source schedule is unavailable in Demo.':board.error} preferenceError={lowPower.error}/><button className={`signal-badge ${online?'connected':''}`} title={connection==='locked'?'Unlock office':online?'Bridge connected':serviceError||'Bridge offline'} onClick={()=>openPanel('settings')}><i/>{connection==='locked'&&!demo?<LockKeyhole size={13}/>:<Radio size={14}/>}</button><OfficeLighting key={unlock?'locked':'unlocked'} mode={lightingMode} night={night} onChange={setLightingMode}/><Button label={fullscreen?'Exit fullscreen':'Fullscreen'} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={17}/>:<Maximize size={17}/>}</Button></div>
   <div className={`hud-bottom ${profileStyles.loadout}`}><MemoAgentDock states={states} reviewed={reviews} online={online} selected={selected} pendingCounts={pendingCounts} onSelect={choose} onCreate={openCreator} disabled={unlock}/><div className="hud-dock"><Button label="Activity" active={panel==='activity'} badge={activityCount} onClick={()=>openPanel('activity')}><Activity size={19}/></Button><Button label="Workflows" active={panel==='workflow'} onClick={()=>openPanel('workflow')}><GitBranch size={19}/></Button><Button label="Stats" badge={toReview} active={panel==='stats'} onClick={()=>openPanel('stats')}><BarChart3 size={19}/></Button><Button label="Blackboard" badge={board.error||board.data&&['stale','error','waiting'].includes(board.data.calendar.status)?'!':undefined} active={boardOpen} onClick={openBoard}><ClipboardList size={19}/></Button><span className="dock-divider"/><Button label={motion.enabled?'Pause animations':'Resume animations'} active={!motion.enabled} onClick={()=>motion.setEnabled(!motion.enabled)}>{!motion.enabled?<Play size={17}/>:<Pause size={17}/>}</Button><Button label="Settings" active={panel==='settings'} onClick={()=>openPanel('settings')}><SlidersHorizontal size={19}/></Button></div></div>
@@ -354,7 +357,7 @@ function OfficeDashboard(){
   </section>}
   {error&&!selected&&!unlock&&<button className="toast" onClick={()=>setError('')}>{error}<X size={14}/></button>}
   </div>
-  {!unlock&&boardOpen&&<Blackboard data={board.data} loading={board.loading} error={demo?"Switch off Demo to use your live blackboard.":board.error} busyIds={board.busyIds} onRefresh={()=>board.refresh()} onCreate={board.create} onUpdate={board.update} onTag={board.tag} onClose={()=>setBoardOpen(false)}/>}
+  {!unlock&&boardOpen&&<Blackboard initialTab={boardEntry.tab} initialNoteId={boardEntry.noteId} data={board.data} loading={board.loading} error={demo?"Switch off Demo to use your live blackboard.":board.error} busyIds={board.busyIds} onRefresh={()=>board.refresh()} onCreate={board.create} onUpdate={board.update} onTag={board.tag} onOpportunityEdit={board.editOpportunity} onClose={()=>setBoardOpen(false)}/>}
   {!unlock&&creatingAgent&&<AgentCreator onClose={()=>setCreatingAgent(false)}/>}
   {!unlock&&profileAgent&&<CharacterCard agent={profileAgent} onClose={()=>setProfile(null)} onWardrobe={()=>openWardrobe(profileAgent.id)}/>}
   {!unlock&&wardrobeAgent&&<Wardrobe key={wardrobeAgent.id} agent={wardrobeAgent} onClose={()=>setWardrobe(null)}/>}

@@ -1,7 +1,9 @@
 export type OpportunityTags={star:boolean;bell:boolean;version:number};
 export type OpportunityTagInput={id:string;version:number;tag:'star'|'bell';value:boolean};
-export type Opportunity={id:string;account:string;category:string;contact:string;email:string;stage:string;nextAction:string;nextActionDate:string|null;rsvp:string;limits:string;lastInteraction:string;freshness:string;links:{label:string;url:string}[];tags:OpportunityTags};
-export type OpportunityView={version:1;asOfDate:string;artifactModifiedAt:string;publishedAt:string;cutoff:string;records:Opportunity[]};
+export type OpportunityFields={account:string;contact:string;email:string;stage:string;nextAction:string;nextActionDate:string|null};
+export type OpportunityEditInput={op:'create';id:string;fields:OpportunityFields}|{op:'edit';id:string;version:string;fields:OpportunityFields}|{op:'delete'|'restore';id:string;version:string};
+export type Opportunity=OpportunityFields&{id:string;category:string;rsvp:string;limits:string;lastInteraction:string;freshness:string;links:{label:string;url:string}[];tags:OpportunityTags;sourceKind:'snapshot'|'manual'|'retained';manuallyEdited:boolean;editVersion:string};
+export type OpportunityView={version:1;asOfDate:string;artifactModifiedAt:string;publishedAt:string;cutoff:string;snapshotAvailable?:boolean;records:Opportunity[]};
 export const OPPORTUNITY_CATEGORIES:string[];
 export function validateOpportunitySnapshot(v:unknown):any;
 export function projectManagerOpportunities(v:unknown,artifactModifiedAt:string):any;
@@ -10,3 +12,5 @@ export function opportunityView(v:any):OpportunityView;
 export function ingestOpportunities(state:any,input:unknown,now?:number):any;
 export function validateOpportunityTag(v:unknown):OpportunityTagInput;
 export function updateOpportunityTag(state:any,input:OpportunityTagInput):{changed?:boolean;value:{id:string;tags:OpportunityTags}};
+export function validateOpportunityEdit(v:unknown):OpportunityEditInput;
+export function updateOpportunity(state:any,input:OpportunityEditInput,now?:number):{changed?:boolean;value:{opportunities:OpportunityView}};

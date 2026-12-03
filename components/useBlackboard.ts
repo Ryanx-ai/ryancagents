@@ -1,5 +1,5 @@
 'use client';
-import type {OpportunityTagInput} from '../lib/board-opportunities.mjs';
+import type {OpportunityTagInput,OpportunityEditInput} from '../lib/board-opportunities.mjs';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {createVisiblePoller,pollRetryDelay,pollRetryAfter,type VisiblePoller,type PollResult} from '../lib/polling.mjs';
 import type {BoardResponse,BoardNote,BoardNoteDraft,BoardUpdate} from '../lib/board.mjs';
@@ -72,9 +72,24 @@ export function useBlackboard(session:string|null,day:string,request:Request,ope
    if(active.current!==session)throw new Error('The office was locked.');
    if(!response.ok)throw new Error(body.error||'Tag could not be saved. Refresh and retry.');
    if(body.id!==input.id||!Number.isSafeInteger(body.tags?.version))throw new Error('Save receipt unavailable. Refresh before retrying.');
-   sequence.current++;etag.current='';setLoading(false);
+   etag.current='';if(activeDay.current!==day){void refreshCurrent.current();return;}
+   sequence.current++;setLoading(false);
    setData(current=>current?.opportunities?{...current,opportunities:{...current.opportunities,records:current.opportunities.records.map(r=>r.id===body.id?{...r,tags:body.tags}:r)}}:current);
   }finally{if(active.current===session){busy.current.delete(input.id);setBusyIds(new Set(busy.current));}}
  }
- return {data,loading,error,busyIds,refresh,tag,create:(input:BoardNoteDraft)=>mutate('POST',input),update:(input:BoardUpdate)=>mutate('PATCH',input)};
+ async function editOpportunity(input:OpportunityEditInput){
+  if(!session||active.current!==session)throw new Error('Unlock the office first.');
+  if(busy.current.has(input.id))throw new Error('This opportunity is still saving.');
+  busy.current.add(input.id);setBusyIds(new Set(busy.current));sequence.current++;setLoading(false);
+  try{
+   const response=await request('/api/board/opportunities',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)}),body=await response.json();
+   if(active.current!==session)throw new Error('The office was locked.');
+   if(!response.ok)throw new Error(body.error||'Opportunity could not be saved. Refresh and retry.');
+   if(!Array.isArray(body.opportunities?.records))throw new Error('Save receipt unavailable. Refresh before retrying.');
+   etag.current='';if(activeDay.current!==day){void refreshCurrent.current();return;}
+   sequence.current++;setLoading(false);setError(null);
+   setData(current=>current?{...current,opportunities:body.opportunities}:current);
+  }finally{if(active.current===session){busy.current.delete(input.id);setBusyIds(new Set(busy.current));}}
+ }
+ return {data,loading,error,busyIds,refresh,tag,editOpportunity,create:(input:BoardNoteDraft)=>mutate('POST',input),update:(input:BoardUpdate)=>mutate('PATCH',input)};
 }

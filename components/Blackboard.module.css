@@ -213,3 +213,16 @@
 }
 
 .views button[aria-pressed=true]{color:#efcf99;border-bottom:2px solid #e9c98e}
+
+/* The board is a readable glass surface; cards keep their size when few remain. */
+.dialog{background:rgb(9 11 15 / 96%)}
+.board{border:1px solid #ddc69530;border-radius:8px;background:rgb(6 8 11 / 70%);box-shadow:none;padding:18px}
+.notes{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));grid-auto-rows:202px;gap:14px}
+.note{height:202px;max-height:202px;rotate:none!important;border-radius:7px;overflow:hidden;box-shadow:none}
+.note::before{display:none}
+.noteContent{min-height:0;overflow:hidden;padding:13px 15px 9px}
+.noteContent h3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px}
+.noteTop{margin-bottom:7px}.noteContent p{-webkit-line-clamp:2;line-height:1.5;margin-top:6px}
+.eventTime{font-size:12px;margin-top:8px}.noteFooter{flex:none;min-height:40px;padding:5px 9px 5px 14px}
+.views{gap:18px;overflow-x:auto}.views button{white-space:nowrap;flex:none}
+@media(max-width:640px){.notes,.withEditor .notes{grid-template-columns:1fr;grid-auto-rows:202px}.views{gap:14px}.views button{font-size:11px}.board{padding:12px}}

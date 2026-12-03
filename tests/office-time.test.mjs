@@ -16,3 +16,15 @@ test('Singapore midnight stays 00:00:00 and night across the date boundary',()=>
  assert.deepEqual(getOfficeTime(new Date('2026-11-26T16:00:00Z')),{time:'00:00:00',night:true});
  assert.deepEqual(getOfficeTime(new Date('2026-11-26T16:00:01Z')),{time:'00:00:01',night:true});
 });
+
+
+test('display timezone is independent of Singapore lighting and handles device DST',async()=>{
+ const {displayClock,displayClockZone}=await import('../lib/display-clock.mjs');
+ const at=new Date('2026-12-03T00:00:00Z');
+ assert.equal(displayClock(at,'America/New_York').time,'19:00:00');
+ assert.equal(displayClock(new Date('2026-07-03T00:00:00Z'),'America/New_York').time,'20:00:00');
+ assert.equal(getOfficeTime(at).night,false);
+ assert.equal(displayClockZone('singapore','America/New_York'),'Asia/Singapore');
+ assert.equal(displayClockZone('device','invalid/zone'),'Asia/Singapore');
+ assert.equal(displayClockZone('device','Europe/London'),'Europe/London');
+});

@@ -11,4 +11,12 @@ test('opportunity route separates bridge publication from same-origin bot-checke
  controls.bot=1;assert.equal((await PATCH(req())).status,403);controls.bot=0;
  assert.equal((await PATCH(req({...input,command:'send'}))).status,400);assert.equal((await PATCH(req({...input,value:'x'.repeat(3000)}))).status,400);assert.equal(writes.count,0);
  assert.equal((await PATCH(req())).status,200);assert.equal(writes.count,1);
+ const edit={op:'create',id:'opp_'+'b'.repeat(40),fields:{account:'Manual prospect',contact:'Sam',email:'',stage:'Discussion',nextAction:'Ryan to call',nextActionDate:null}};
+ assert.equal((await PATCH(req(edit,'bridge'))).status,401);assert.equal((await PATCH(req(edit,viewer,'https://evil.example'))).status,401);
+ controls.bot=1;assert.equal((await PATCH(req(edit))).status,403);controls.bot=0;
+ assert.equal((await PATCH(req({...edit,fields:{...edit.fields,command:'send'}}))).status,400);
+ assert.equal((await PATCH(req({...edit,fields:{...edit.fields,account:''}}))).status,400);
+ assert.equal((await PATCH(req({op:'delete',id:edit.id,version:'old'}))).status,400);assert.equal(writes.count,1);
+ assert.equal((await PATCH(req(edit))).status,200);assert.equal(writes.count,2);
+ assert.equal((await PATCH(req({op:'delete',id:edit.id,version:'a'.repeat(32)}))).status,200);assert.equal(writes.count,3);
 });
