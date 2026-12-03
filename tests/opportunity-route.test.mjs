@@ -44,3 +44,26 @@ test('bridge publication, no-store readback and health round trip retain data on
  assert.equal((await PUT(req({...snapshot,cutoff:'x'.repeat(512001)}))).status,400);assert.equal((await PUT(req({...snapshot,records:[{...snapshot.records[0],engagementTier:'auto-ack'}]}))).status,400);
  assert.equal(saved.writes,writes);assert.equal(saved.state.opportunities.snapshot.records.length,1);
 });
+
+test('only the bridge may audit deleted opportunities and restore one exact current record',async()=>{
+ const server=moduleURL(`export const authorized=()=>false;export const bridgeAuthorized=r=>r.headers.get('authorization')==='Bearer bridge';export const sameOrigin=()=>false;export const botCheckResponse=async()=>null;`);
+ const store=moduleURL(`import {newBoardState} from '${new URL('../lib/board.mjs',import.meta.url)}';export const saved={state:newBoardState(),writes:0,reads:0};export async function mutateBoardState(fn){const candidate=structuredClone(saved.state),result=fn(candidate);if(result.changed!==false){candidate.revision='audit-revision-'+(saved.writes+1);saved.state=candidate;saved.writes++;}return result.value;}export async function readBoardConditional(){saved.reads++;return {state:structuredClone(saved.state)};}`),{saved}=await import(store);
+ let src=stripTypeScriptTypes(await readFile(new URL('../app/api/board/opportunities/route.ts',import.meta.url),'utf8'));
+ const mappings={'next/server':moduleURL('export const NextResponse=Response;'),'../../../../lib/server':server,'../../../../lib/board-storage':store,'../../../../lib/storage':moduleURL('export const storageErrorResponse=e=>Response.json({error:e.message},{status:e.status||500});'),'../../../../lib/board-opportunities.mjs':new URL('../lib/board-opportunities.mjs',import.meta.url).href};for(const [from,to] of Object.entries(mappings))src=src.replace(`from '${from}'`,`from '${to}'`);
+ const {GET,PUT,POST}=await import(moduleURL(src)),{updateOpportunity,opportunityView}=await import('../lib/board-opportunities.mjs');
+ const req=(payload,method='GET',token='bridge',audit=false)=>new Request('https://hq.example/api/board/opportunities'+(audit?'?includeDeleted=1':''),{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},...(payload===undefined?{}:{body:JSON.stringify(payload)})});
+ const at=new Date(Date.now()-1000).toISOString(),records=['a','b','c'].map(n=>({id:'opp_'+n.repeat(40),account:'Example '+n,category:'active_direct',contact:'Sam',email:'',stage:'Native reply',nextAction:'Ryan review',nextActionDate:null,rsvp:'',limits:'No sends',lastInteraction:'Reviewed',freshness:'Verified source check',links:[],sourceKey:'uen:'+n}));
+ const publication={version:1,asOfDate:'2026-12-03',artifactModifiedAt:at,cutoff:'Private verified source',records};assert.equal((await PUT(req(publication,'PUT'))).status,200);
+ for(const r of opportunityView(saved.state.opportunities).records.slice(0,2))updateOpportunity(saved.state,{op:'delete',id:r.id,version:r.editVersion});
+ const checkedAt=new Date().toISOString(),engagementAudit={version:1,checkedAt,decisions:records.map((r,i)=>({id:r.id,sourceKey:r.sourceKey,kind:i===2?'automatic_only':'human_direct',checkedAt,summary:'Native authorship checked',evidence:[{type:'gmail',ref:'message:1a234567890abcde'}]}))};
+ assert.equal((await PUT(req({...publication,artifactModifiedAt:checkedAt,engagementAudit},'PUT'))).status,200);
+ for(const token of ['',createViewerToken('viewer','personal')])assert.equal((await GET(req(undefined,'GET',token,true))).status,401);assert.equal(saved.reads,0);
+ const basic=await (await GET(req())).json();assert.equal(basic.audit,undefined);assert.deepEqual(basic.opportunities.records,[]);assert.equal(basic.opportunities.engagementAudit.decisions,undefined);
+ const response=await GET(req(undefined,'GET','bridge',true));assert.equal(response.headers.get('cache-control'),'private, no-store');const detail=await response.json();assert.equal(detail.audit.records.length,3);assert.deepEqual(detail.audit.records.map(r=>[r.deleted,r.sourceExcluded]),[[true,false],[true,false],[false,true]]);assert.equal(detail.audit.records[2].engagementEvidence.kind,'automatic_only');
+ const target=detail.audit.records[0],restore={op:'restore',id:target.id,version:target.editVersion},writes=saved.writes;
+ assert.equal((await POST(req(restore,'POST','viewer'))).status,401);
+ for(const bad of [{...restore,op:'delete'},{...restore,op:'edit'},{...restore,fields:{}},{...restore,command:'send'},{...restore,version:1}])assert.equal((await POST(req(bad,'POST'))).status,400);
+ assert.equal(saved.writes,writes);assert.equal((await POST(req({...restore,version:'0'.repeat(32)},'POST'))).status,409);assert.equal(saved.writes,writes);
+ assert.equal((await POST(req(restore,'POST'))).status,200);assert.equal(saved.writes,writes+1);const final=await (await GET(req(undefined,'GET','bridge',true))).json();assert.deepEqual(final.opportunities.records.map(r=>r.id),[target.id]);assert.equal(final.audit.records[1].deleted,true);assert.equal(final.audit.records[2].sourceExcluded,true);
+ assert.equal((await POST(req(restore,'POST'))).status,409);assert.equal(saved.writes,writes+1);
+});

@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 import {authorized,bridgeAuthorized,sameOrigin,botCheckResponse} from '../../../../lib/server';
 import {storageErrorResponse} from '../../../../lib/storage';
 import {mutateBoardState,readBoardConditional} from '../../../../lib/board-storage';
-import {validateOpportunitySnapshot,ingestOpportunities,validateOpportunityTag,updateOpportunityTag,validateOpportunityEdit,updateOpportunity,opportunityView,validateOpportunityHealth,updateOpportunityHealth} from '../../../../lib/board-opportunities.mjs';
+import {validateOpportunitySnapshot,ingestOpportunities,validateOpportunityTag,updateOpportunityTag,validateOpportunityEdit,updateOpportunity,opportunityView,opportunityAuditView,validateOpportunityHealth,updateOpportunityHealth} from '../../../../lib/board-opportunities.mjs';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 const headers={'Cache-Control':'private, no-store'};
 async function body(req:Request,limit:number){
@@ -12,7 +12,7 @@ async function body(req:Request,limit:number){
 }
 export async function GET(req:Request){
  if(!bridgeAuthorized(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
- try{const {state}=await readBoardConditional();return NextResponse.json({ok:true,opportunities:state?.opportunities?opportunityView(state.opportunities):null,boardRevision:state?.revision??null},{headers});}catch(e){return storageErrorResponse(e,'Opportunity readback is unavailable.');}
+ try{const {state}=await readBoardConditional(),audit=new URL(req.url).searchParams.get('includeDeleted')==='1';return NextResponse.json({ok:true,opportunities:state?.opportunities?opportunityView(state.opportunities):null,...(audit?{audit:state?.opportunities?opportunityAuditView(state.opportunities):null}:{}),boardRevision:state?.revision??null},{headers});}catch(e){return storageErrorResponse(e,'Opportunity readback is unavailable.');}
 }
 export async function PUT(req:Request){
  if(!bridgeAuthorized(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
@@ -21,8 +21,8 @@ export async function PUT(req:Request){
 }
 export async function POST(req:Request){
  if(!bridgeAuthorized(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
- let input;try{input=validateOpportunityHealth(await body(req,8192));}catch{return NextResponse.json({error:'Invalid source health update.'},{status:400,headers});}
- try{return NextResponse.json(await mutateBoardState(s=>updateOpportunityHealth(s,input)),{headers});}catch(e){return storageErrorResponse(e,'Source health could not be saved; existing opportunities were kept.');}
+ let input;try{const raw=await body(req,8192);input=raw?.op==='restore'?validateOpportunityEdit(raw):validateOpportunityHealth(raw);}catch{return NextResponse.json({error:'Invalid source health or exact restore request.'},{status:400,headers});}
+ try{const result=await mutateBoardState(s=>'op' in input?updateOpportunity(s,input):updateOpportunityHealth(s,input));return NextResponse.json({ok:true,...result},{headers});}catch(e){return storageErrorResponse(e,'Source health or restore could not be saved; existing opportunities were kept.');}
 }
 export async function PATCH(req:Request){
  if(!authorized(req)||!sameOrigin(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});const denied=await botCheckResponse();if(denied)return denied;

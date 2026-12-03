@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectContactMap,classifyOpportunity,explicitDate,currentText,CONTACT_SHEET} from '../lib/contact-map-opportunities.mjs';
+import {opportunityView} from '../lib/board-opportunities.mjs';
 const headers=['Company Name','Status','Status info','Contact Email','UEN','Latest response / issue','Next email action','Next email action due (SGT)','Contact Person','Email activity status'];
 const mapHeaders=['Company Name','Published Entry Channel','Published Person / Role','Suggested Training Champion','Suggested Budget Approver','Suggested Contact Route','AI Use Case to Validate','Opening Question','Map Status / Caveat'];
 const apolloHeaders=['Priority','Review status','Company / brand (supplied)','Contact name','Role (Apollo supplied)','Email(s)','Existing account status','Next action'];
@@ -48,4 +49,10 @@ test('schema drift and incomplete bounded source are rejected rather than wiping
 test('manual changes to Contact Map route remain inspectable behind a stronger current hold',()=>{
  const v=fixture();v.main=[row('Held Route')];v.map=[{row:2,values:['Held Route','','','','','Old route suggestion','','','WARM / MANUAL HOLD\nNext: Await client availability.']}];
  const first=project(v).records[0];v.map[0].values[5]='Ryan edited the route directly in the sheet';const next=project(v).records[0];assert.equal(next.id,first.id);assert.equal(next.category,'routing_or_verification_hold');assert.match(next.limits,/Ryan edited the route directly in the sheet/);assert.notEqual(next.limits,first.limits);assert.match(next.nextAction,/Await client/);
+});
+test('native audit controls tiers and removes machine-only referrals without discarding source records',()=>{
+ const v=fixture();v.main=[row('Automatic Route','','Automatic reply supplies HR route hr@example.com. No human reply.'),{...row('Prior Human','','Automatic out-of-office response; on leave.'),row:3}];
+ const candidate=project(v),audit={version:1,checkedAt:v.checkedAt,decisions:candidate.records.map((r,i)=>({id:r.id,sourceKey:r.sourceKey,kind:i?'human_direct':'automatic_only',checkedAt:v.checkedAt,summary:i?'Prior substantive human reply verified; latest OOO does not erase it.':'Native automated sender; no human reply.',evidence:[{type:'gmail',ref:i?'1a00000000000001':'1a00000000000002'}]}))};
+ const snapshot=projectContactMap(v,manager,'2026-12-02T03:00:00.000Z',audit);assert.equal(snapshot.records.length,2);assert.equal(snapshot.records[0].engagementTier,'none');assert.equal(snapshot.records[1].engagementTier,'tier1');
+ const view=opportunityView({snapshot,publishedAt:v.checkedAt,tags:{}});assert.equal(view.records.length,1);assert.equal(view.records[0].account,'Prior Human');assert.equal(view.records[0].engagementTier,'tier1');assert.equal(view.engagementAudit.decisions,undefined);
 });

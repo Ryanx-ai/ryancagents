@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {projectManagerOpportunities,ingestOpportunities,updateOpportunityTag,validateOpportunitySnapshot,updateOpportunity,opportunityView,checkedOpportunities,validateOpportunityEdit,validateOpportunitySourceSync,updateOpportunityHealth,nextOpportunityCheckAt} from '../lib/board-opportunities.mjs';
+import {projectManagerOpportunities,ingestOpportunities,updateOpportunityTag,validateOpportunitySnapshot,updateOpportunity,opportunityView,opportunityAuditView,validateOpportunityEngagementAudit,checkedOpportunities,validateOpportunityEdit,validateOpportunitySourceSync,updateOpportunityHealth,nextOpportunityCheckAt} from '../lib/board-opportunities.mjs';
 import {newBoardState,atomicBoardUpdate,boardView,createBoardNote} from '../lib/board.mjs';
 const now=Date.parse('2026-12-02T10:00:00Z');
 const record=(account='Example',category='active_direct')=>({account,category,contact:'Sample Contact',email:'sample@example.com',stage:'Discussion',nextAction:'Review scope',nextActionDate:null,rsvp:'Not confirmed',limits:'No send authority',lastInteraction:'Scoping email only',sourceFreshness:'Dated source',sources:[{sheet:'Contact Map',url:'https://docs.google.com/spreadsheets/d/example/edit'},{path:'/private/file'},{url:'https://evil.example/token'}]});
@@ -158,4 +158,83 @@ test('different source keys and multiple legacy predecessors cannot silently mer
  const next=connected(undefined,now+1000);next.records[0]=canonical(next.records[0],'d',[row.id]);ingestOpportunities(s,next,now+1000);assert.equal(current(s,row.id).sourceKind,'retained');assert.equal(current(s,next.records[0].id).tags.star,false);
  const many=newBoardState(),legacy=snapshot([record('Legacy A'),record('Legacy B')]);ingestOpportunities(many,legacy,now);for(const r of legacy.records)updateOpportunityTag(many,{id:r.id,version:1,tag:'bell',value:true});
  const merged=connected(undefined,now+1000);merged.records[0]=canonical(merged.records[0],'e',legacy.records.map(r=>r.id));ingestOpportunities(many,merged,now+1000);assert.equal(opportunityView(many.opportunities).records.length,3);for(const r of legacy.records)assert.equal(current(many,r.id).tags.bell,true);assert.equal(current(many,merged.records[0].id).tags.bell,false);
+});
+
+const engagement=(row,kind='human_direct',extra={})=>({id:row.id,sourceKey:row.sourceKey??null,kind,checkedAt:new Date(now).toISOString(),summary:'Native human reply verified; no send authority.',evidence:[{type:'gmail',ref:'message:1a234567890abcde'}],...extra});
+const audited=(p,decisions,at=now)=>({...p,engagementAudit:{version:1,checkedAt:new Date(at).toISOString(),decisions}});
+test('engagement audit validates exact bounded identities, dates and native evidence references',()=>{
+ const row=canonical(snapshot().records[0],'a'),good=audited(snapshot(),[engagement(row)]).engagementAudit;
+ assert.deepEqual(validateOpportunityEngagementAudit(good,now),good);
+ for(const extra of [{type:'calendar',ref:'https://calendar.google.com/calendar/event?eid=abc'},{type:'calendar',ref:'calendar:event_123456'},{type:'gmail',ref:'https://mail.google.com/mail/u/0/#all/1a234567890abcde'},{type:'user_report',ref:'manager/private-evidence.json#decision-1'}])assert.doesNotThrow(()=>validateOpportunityEngagementAudit({...good,decisions:[engagement(row,'human_direct',{evidence:[extra]})]},now));
+ assert.doesNotThrow(()=>validateOpportunityEngagementAudit({...good,decisions:[engagement(row,'uncertain',{evidence:[]})]},now));
+ for(const patch of [{version:2},{checkedAt:new Date(now+1).toISOString()},{checkedAt:'2026-02-30T00:00:00Z'},{decisions:[good.decisions[0],good.decisions[0]]},{decisions:Array.from({length:301},(_,n)=>({...good.decisions[0],id:'opp_'+n.toString(16).padStart(40,'0')}))},{extra:true}])assert.throws(()=>validateOpportunityEngagementAudit({...good,...patch},now));
+ for(const patch of [{id:'not-an-id'},{sourceKey:''},{sourceKey:7},{sourceKey:undefined},{kind:'auto-routing-human'},{checkedAt:new Date(now+1).toISOString()},{checkedAt:'2026-12-02T10:00:00'},{summary:' '},{summary:'x'.repeat(1201)},{evidence:[]},{evidence:Array(9).fill({type:'gmail',ref:'12345678'})},{evidence:[{type:'gmail',ref:'https://evil.example/mail/123456'}]},{evidence:[{type:'gmail',ref:'https://user:secret@mail.google.com/mail/123456'}]},{evidence:[{type:'calendar',ref:'https://www.google.com/search?q=calendar'}]},{evidence:[{type:'user_report',ref:'raw\nemail body'}]},{evidence:[{type:'gmail',ref:'12345678',body:'not allowed'}]},{command:'send'}])assert.throws(()=>validateOpportunityEngagementAudit({...good,decisions:[{...good.decisions[0],...patch}]},now));
+});
+test('human evidence determines engagement tier without releasing OOO, deferred or closed lifecycle states',()=>{
+ const p=snapshot([record('Human then OOO','routing_or_verification_hold'),record('Deferred','deferred_nurture'),record('Closed','closed_or_excluded'),record('Human redirect'),record('Direct','referral_pipeline'),record('Unverified')]);
+ p.records=p.records.map((r,i)=>canonical(r,(i+1).toString(16)));
+ const decisions=p.records.slice(0,5).map((r,i)=>engagement(r,i===3?'human_referral':'human_direct'));
+ const s=newBoardState();ingestOpportunities(s,audited(p,decisions),now);
+ const rows=opportunityView(s.opportunities,now).records;
+ assert.deepEqual(rows.slice(0,3).map(r=>[r.category,r.engagementTier]),[['routing_or_verification_hold','tier1'],['deferred_nurture','tier1'],['closed_or_excluded','tier1']]);
+ assert.deepEqual(rows.slice(3).map(r=>[r.category,r.engagementTier]),[['referral_pipeline','tier2'],['active_direct','tier1'],['routing_or_verification_hold','none']]);
+ assert.match(rows[5].engagementReason,/not been verified/);assert.equal(rows[0].engagementEvidence.kind,'human_direct');
+ assert.deepEqual(opportunityView(s.opportunities,now).engagementAudit,{version:1,checkedAt:new Date(now).toISOString()});
+ checkedOpportunities(s.opportunities);
+});
+test('audit exclusion hides edited and retained automatic rows without erasing fields, tags or user tombstones',()=>{
+ const p=snapshot([record('Automated routing'),record('Deleted human'),record('Surviving human')]);p.records=p.records.map((r,i)=>canonical(r,(i+1).toString(16)));
+ const s=newBoardState();ingestOpportunities(s,p,now);const [auto,deleted]=opportunityView(s.opportunities,now).records;
+ updateOpportunity(s,{op:'edit',id:auto.id,version:auto.editVersion,fields:{...editFields(auto),nextAction:'Preserve my private next step'}},now);
+ updateOpportunityTag(s,{id:auto.id,version:1,tag:'star',value:true});updateOpportunity(s,{op:'delete',id:deleted.id,version:deleted.editVersion},now);
+ const overrides=structuredClone(s.opportunities.overrides),tags=structuredClone(s.opportunities.tags);
+ const next=audited({...p,artifactModifiedAt:new Date(now+1000).toISOString(),records:p.records.slice(1)},p.records.map((r,i)=>engagement(r,i===0?'automatic_only':'human_direct')),now+1000);
+ ingestOpportunities(s,next,now+1000);const before=JSON.stringify(s),visible=opportunityView(s.opportunities,now+1000),audit=opportunityAuditView(s.opportunities,now+1000);
+ assert.deepEqual(visible.records.map(r=>r.id),[p.records[2].id]);assert.equal(JSON.stringify(s),before);
+ const hidden=audit.records.find(r=>r.id===auto.id);assert.equal(hidden.sourceExcluded,true);assert.equal(hidden.sourceKind,'retained');assert.equal(hidden.deleted,false);assert.equal(hidden.engagementTier,'none');assert.equal(hidden.nextAction,'Preserve my private next step');assert.equal(hidden.tags.star,true);assert.equal(hidden.engagementEvidence.kind,'automatic_only');
+ assert.equal(audit.records.find(r=>r.id===deleted.id).deleted,true);assert.deepEqual(s.opportunities.overrides,overrides);assert.deepEqual(s.opportunities.tags,tags);
+ assert.throws(()=>updateOpportunityTag(s,{id:auto.id,version:2,tag:'bell',value:true}),e=>e.status===404);checkedOpportunities(s.opportunities);
+});
+test('audit decisions never cross source keys and null keys apply only to unkeyed records',()=>{
+ const p=snapshot([record('Key mismatch'),record('Null mismatch'),record('Correct source')]);p.records=p.records.map((r,i)=>canonical(r,(i+1).toString(16)));
+ const decisions=[engagement(p.records[0],'automatic_only',{sourceKey:'uen:other'}),engagement(p.records[1],'human_direct',{sourceKey:null}),engagement(p.records[2])];
+ const s=newBoardState();ingestOpportunities(s,audited(p,decisions),now);const rows=opportunityView(s.opportunities,now).records;
+ assert.equal(rows.length,3);for(const r of rows.slice(0,2)){assert.equal(r.sourceExcluded,false);assert.equal(r.engagementTier,'none');assert.equal(r.category,'routing_or_verification_hold');assert.equal(r.engagementEvidence,undefined);assert.match(r.engagementReason,/did not match/);}
+ assert.equal(rows[2].engagementTier,'tier1');
+ const manualId='opp_'+'f'.repeat(40);updateOpportunity(s,{op:'create',id:manualId,fields:editFields(record('Manual'))},now);let manual=current(s,manualId);assert.equal(manual.category,'active_direct');assert.equal(manual.engagementTier,'none');
+ const next=audited({...p,artifactModifiedAt:new Date(now+1000).toISOString()},[...decisions,engagement(manual,'human_direct',{sourceKey:null})],now+1000);ingestOpportunities(s,next,now+1000);manual=current(s,manualId);assert.equal(manual.sourceKind,'manual');assert.equal(manual.engagementTier,'tier1');checkedOpportunities(s.opportunities);
+});
+test('engagement evidence cannot silently disappear or roll back and participates in restore concurrency',()=>{
+ const p=snapshot([record('Restore only this'),record('Keep deleted')]);p.records=p.records.map((r,i)=>canonical(r,(i+1).toString(16)));const s=newBoardState();ingestOpportunities(s,audited(p,p.records.map(r=>engagement(r))),now);
+ const [a,b]=opportunityView(s.opportunities,now).records;for(const r of [a,b])updateOpportunity(s,{op:'delete',id:r.id,version:r.editVersion},now);
+ const stale=opportunityAuditView(s.opportunities,now).records.find(r=>r.id===a.id);
+ const newer={...p,artifactModifiedAt:new Date(now+1000).toISOString()};assert.throws(()=>ingestOpportunities(s,newer,now+1000),e=>e.status===409);
+ assert.throws(()=>ingestOpportunities(s,audited(newer,[],now-1),now+1000),e=>e.status===409);
+ ingestOpportunities(s,audited(newer,p.records.map(r=>engagement(r,'human_direct',{summary:'Rechecked native reply'})),now+1000),now+1000);
+ assert.throws(()=>updateOpportunity(s,{op:'restore',id:a.id,version:stale.editVersion},now+1000),e=>e.status===409);
+ const target=opportunityAuditView(s.opportunities,now+1000).records.find(r=>r.id===a.id);updateOpportunity(s,{op:'restore',id:a.id,version:target.editVersion},now+1000);
+ assert.deepEqual(opportunityView(s.opportunities,now+1000).records.map(r=>r.id),[a.id]);assert.equal(s.opportunities.overrides[b.id].deleted,true);checkedOpportunities(s.opportunities);
+});
+test('partial audit receipts preserve omitted automatic and human decisions without changing manual state',()=>{
+ const p=snapshot([record('Automatic'),record('Human'),record('New evidence')]);p.records=p.records.map((r,i)=>canonical(r,(i+1).toString(16)));
+ const s=newBoardState();ingestOpportunities(s,audited(p,p.records.slice(0,2).map((r,i)=>engagement(r,i?'human_direct':'automatic_only'))),now);
+ const human=current(s,p.records[1].id);updateOpportunity(s,{op:'edit',id:human.id,version:human.editVersion,fields:{...editFields(human),nextAction:'My action stays'}},now);updateOpportunityTag(s,{id:human.id,version:1,tag:'star',value:true});
+ const manualBefore=structuredClone({overrides:s.opportunities.overrides,tags:s.opportunities.tags});
+ const next=audited({...p,artifactModifiedAt:new Date(now+1000).toISOString()},[engagement(p.records[2],'human_referral',{checkedAt:new Date(now+1000).toISOString()})],now+1000);
+ ingestOpportunities(s,next,now+1000);assert.equal(next.engagementAudit.decisions.length,1);assert.equal(s.opportunities.snapshot.engagementAudit.decisions.length,3);
+ assert.equal(current(s,p.records[0].id),undefined);assert.equal(current(s,human.id).engagementTier,'tier1');assert.equal(current(s,human.id).category,'active_direct');assert.equal(current(s,human.id).nextAction,'My action stays');assert.equal(current(s,p.records[2].id).engagementTier,'tier2');assert.deepEqual({overrides:s.opportunities.overrides,tags:s.opportunities.tags},manualBefore);
+ assert.equal(ingestOpportunities(s,next,now+1000).changed,false);checkedOpportunities(s.opportunities);
+});
+test('changed per-record evidence cannot be backdated inside a newer envelope',()=>{
+ const p=snapshot();p.records=[canonical(p.records[0],'a')];const s=newBoardState(),decision=engagement(p.records[0],'automatic_only');ingestOpportunities(s,audited(p,[decision]),now);const before=JSON.stringify(s);
+ const newer={...p,artifactModifiedAt:new Date(now+1000).toISOString()};
+ assert.throws(()=>ingestOpportunities(s,audited(newer,[{...decision,kind:'human_direct',checkedAt:new Date(now-1).toISOString()}],now+1000),now+1000),e=>e.status===409);assert.equal(JSON.stringify(s),before);
+ assert.throws(()=>ingestOpportunities(s,audited(newer,[{...decision,summary:'Older contradictory report',checkedAt:new Date(now-1).toISOString()}],now+1000),now+1000),e=>e.status===409);assert.equal(JSON.stringify(s),before);
+ ingestOpportunities(s,audited(newer,[{...decision,kind:'human_direct',checkedAt:new Date(now+1000).toISOString()}],now+1000),now+1000);assert.equal(current(s,decision.id).engagementTier,'tier1');
+});
+test('preserved evidence never crosses a changed source identity and merged receipts remain bounded',()=>{
+ const p=snapshot();p.records=[canonical(p.records[0],'a')];const s=newBoardState(),decision=engagement(p.records[0],'automatic_only');ingestOpportunities(s,audited(p,[decision]),now);
+ const replacement={...p,artifactModifiedAt:new Date(now+1000).toISOString(),records:[{...p.records[0],sourceKey:'uen:new-entity'}]};ingestOpportunities(s,audited(replacement,[],now+1000),now+1000);let row=current(s,decision.id);assert.equal(row.sourceExcluded,false);assert.equal(row.engagementTier,'none');assert.equal(row.engagementEvidence,undefined);
+ const explicit=engagement(replacement.records[0],'human_direct',{checkedAt:new Date(now-1).toISOString()});ingestOpportunities(s,audited({...replacement,artifactModifiedAt:new Date(now+2000).toISOString()},[explicit],now+2000),now+2000);row=current(s,decision.id);assert.equal(row.engagementTier,'tier1');assert.equal(row.engagementEvidence.sourceKey,'uen:new-entity');
+ const before=JSON.stringify(s),additional=Array.from({length:300},(_,n)=>({...explicit,id:'opp_'+(n+100).toString(16).padStart(40,'0')}));assert.throws(()=>ingestOpportunities(s,audited({...replacement,artifactModifiedAt:new Date(now+3000).toISOString()},additional,now+3000),now+3000));assert.equal(JSON.stringify(s),before);
 });

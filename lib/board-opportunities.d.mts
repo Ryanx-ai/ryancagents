@@ -4,10 +4,14 @@ export type OpportunityFields={account:string;contact:string;email:string;stage:
 export type OpportunityEditInput={op:'create';id:string;fields:OpportunityFields}|{op:'edit';id:string;version:string;fields:OpportunityFields}|{op:'delete'|'restore';id:string;version:string};
 export type OpportunitySourceSync={kind:'contact_map';checkedAt:string|null;lastAttemptAt:string;sourceModifiedAt:string|null;revision:string;status:'current'|'error';error?:string;cadenceMinutes:45;refreshMode:'existing_agent_cycle';coverage?:{mainRows:number;mapRows:number;apolloRows:number;excludedRows:number}};
 export type OpportunitySourceSyncView=Omit<OpportunitySourceSync,'status'>&{status:'current'|'stale'|'error';nextCheckAt:string|null};
-export type Opportunity=OpportunityFields&{id:string;category:string;rsvp:string;limits:string;lastInteraction:string;freshness:string;links:{label:string;url:string}[];engagementTier?:'tier1'|'tier2'|'none';engagementReason?:string;sourceLabel?:string;sourceKey?:string;identityNote?:string;legacyIds?:string[];tags:OpportunityTags;sourceKind:'snapshot'|'manual'|'retained';sourceValues:OpportunityFields|null;overriddenFields:(keyof OpportunityFields)[];changedSourceFields:(keyof OpportunityFields)[];manuallyEdited:boolean;editVersion:string};
-export type OpportunityView={version:1;asOfDate:string;artifactModifiedAt:string;publishedAt:string;cutoff:string;snapshotAvailable?:boolean;sourceSync?:OpportunitySourceSyncView;records:Opportunity[]};
+export type OpportunityEngagementDecision={id:string;sourceKey:string|null;kind:'human_direct'|'human_referral'|'automatic_only'|'uncertain';checkedAt:string;summary:string;evidence:{type:'gmail'|'calendar'|'user_report';ref:string}[]};
+export type OpportunityEngagementAudit={version:1;checkedAt:string;decisions:OpportunityEngagementDecision[]};
+export type Opportunity=OpportunityFields&{id:string;category:string;rsvp:string;limits:string;lastInteraction:string;freshness:string;links:{label:string;url:string}[];engagementTier?:'tier1'|'tier2'|'none';engagementReason?:string;engagementEvidence?:OpportunityEngagementDecision;sourceExcluded:boolean;sourceLabel?:string;sourceKey?:string;identityNote?:string;legacyIds?:string[];tags:OpportunityTags;sourceKind:'snapshot'|'manual'|'retained';sourceValues:OpportunityFields|null;overriddenFields:(keyof OpportunityFields)[];changedSourceFields:(keyof OpportunityFields)[];manuallyEdited:boolean;editVersion:string};
+export type OpportunityView={version:1;asOfDate:string;artifactModifiedAt:string;publishedAt:string;cutoff:string;snapshotAvailable?:boolean;sourceSync?:OpportunitySourceSyncView;engagementAudit?:Pick<OpportunityEngagementAudit,'version'|'checkedAt'>;records:Opportunity[]};
+export type OpportunityAuditView=Omit<OpportunityView,'records'>&{records:(Opportunity&{deleted:boolean})[]};
 export const OPPORTUNITY_CATEGORIES:string[];
 export function validateOpportunitySnapshot(v:unknown,now?:number):any;
+export function validateOpportunityEngagementAudit(v:unknown,now?:number):OpportunityEngagementAudit;
 export function validateOpportunitySourceSync(v:unknown,now?:number):OpportunitySourceSync;
 export function validateOpportunityHealth(v:unknown,now?:number):{sourceSync:OpportunitySourceSync};
 export function nextOpportunityCheckAt(checkedAt:string|null):string|null;
@@ -15,6 +19,7 @@ export function opportunitySyncView(sync:OpportunitySourceSync,now?:number):Oppo
 export function projectManagerOpportunities(v:unknown,artifactModifiedAt:string):any;
 export function checkedOpportunities(v:unknown):any;
 export function opportunityView(v:any,now?:number):OpportunityView;
+export function opportunityAuditView(v:any,now?:number):OpportunityAuditView;
 export function ingestOpportunities(state:any,input:unknown,now?:number):any;
 export function updateOpportunityHealth(state:any,input:unknown,now?:number):{changed?:boolean;value:{ok:true;changed:boolean;sourceSync:OpportunitySourceSyncView}};
 export function validateOpportunityTag(v:unknown):OpportunityTagInput;

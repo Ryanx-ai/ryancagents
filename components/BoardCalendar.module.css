@@ -32,7 +32,13 @@
 .agendaScroll:focus-visible { outline: 1px solid #d3b980; outline-offset: -1px; border-radius: 5px; }
 .agendaHeader h3 { margin: 0; font-family: 'Space Grotesk', sans-serif; color: #eee4cf; font-size: 22px; font-weight: 500; letter-spacing: -.5px; line-height: 1.3; }
 .agendaHeader p { margin: 6px 0 0; font-size: 11px; color: #9eb3bb; }
-.agendaHeader > span { flex-shrink: 0; margin-top: 5px; color: #a8bcbf; font-size: 10px; }
+.agendaControls { display: flex; flex-shrink: 0; flex-direction: column; align-items: flex-end; gap: 8px; }
+.agendaControls > span { color: #a8bcbf; font-size: 10px; }
+.filter { display: flex; align-items: center; gap: 7px; color: #b9c4c5; font-size: 10px; }
+.filter select { width: 118px; min-height: 36px; padding: 7px 9px; border: 1px solid #c2cccd35; border-radius: 6px; background: #10171bc9; color: #e9dfcc; font: inherit; font-size: 11px; cursor: pointer; color-scheme: dark; }
+.filter select:hover:not(:disabled) { border-color: #d3b98080; background: #1b252be6; }
+.filter select:focus-visible { outline: 2px solid #d3b980; outline-offset: 2px; }
+.filter select:disabled { cursor: default; opacity: .5; }
 .syncWarning { padding: 11px 12px; margin: 16px 0 0; border-left: 2px solid #b99a63; background: #e2bd7a0a; color: #cfbd9b; font-size: 11px; line-height: 1.6; }
 .groups { padding-bottom: 12px; }
 .dayHeading { margin: 22px 0 7px; font-size: 12px; color: #dec69d; font-weight: 500; line-height: 1.5; }
@@ -92,6 +98,8 @@
  .monthCard { padding: 15px 12px 12px; }
  .month td button { height: 37px; }
  .agendaHeader h3 { font-size: 20px; }
+ .agendaHeader { flex-wrap: wrap; }
+ .agendaControls { flex-direction: row; align-items: center; flex-wrap: wrap; width: 100%; justify-content: space-between; }
  .meeting { grid-template-columns: 72px minmax(0, 1fr) 14px; gap: 8px; }
  .meetingText strong { font-size: 14px; }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boardNotesForView,boardTodayOpen,boardMeetingLinks,boardCalendarLink,boardBaseAfterToggle,boardDraftFromNote,boardDraftChanged,boardCalendarNotes,boardCalendarCoverage,boardCalendarOverlaps,boardMonthDays,boardShiftMonth,boardShiftDay,boardNoteDateLabel} from '../lib/board-view.ts';
+import {boardNotesForView,boardTodayOpen,boardMeetingLinks,boardCalendarLink,boardBaseAfterToggle,boardDraftFromNote,boardDraftChanged,boardCalendarNotes,boardCalendarCoverage,boardCalendarOverlaps,boardMonthDays,boardShiftMonth,boardShiftDay,boardNoteDateLabel,boardAgendaNotes} from '../lib/board-view.ts';
 
 const day='2026-11-27';
 function note(id,{start,allDay=false,done=false,date=day,...rest}={}){
@@ -121,4 +121,13 @@ test('month picker uses stable Gregorian day strings across leap days and year b
  assert.equal(boardShiftDay('2028-02-28',1),'2028-02-29');
  assert.equal(boardShiftDay('2026-12-31',1),'2027-01-01');
  assert.deepEqual(boardMonthDays('2026-02-30'),[]);
+});
+
+
+test('today sidebar excludes future and past follow-ups, retaining today and overlapping meetings',()=>{
+ const overnight=note('overnight',{start:'2026-11-26T23:30:00+08:00',date:'2026-11-26',done:true});overnight.calendar.end='2026-11-27T01:00:00+08:00';
+ const email=(id,date)=>note(id,{source:'email',date,email:{dueAt:date?date+'T10:00:00+08:00':null,state:'scheduled'}});
+ const board=data([overnight,email('today-mail',day),email('past-mail','2026-11-26'),email('future-mail','2026-11-28'),email('undated',null),note('tomorrow',{start:'2026-11-28T09:00:00+08:00',date:'2026-11-28'}),note('manual')]);
+ assert.deepEqual(boardAgendaNotes(board,board.day).map(n=>n.id),['overnight','today-mail']);
+ assert.ok(boardAgendaNotes(board).some(n=>n.id==='future-mail'),'full Calendar keeps upcoming dates');
 });
