@@ -4,6 +4,10 @@ The office quick view uses the existing authenticated board read. Its three shor
 
 The display clock defaults to Singapore. Device/Auto follows the browser's timezone and saves only that display preference locally. Calendar dates, source schedules and automatic office lighting remain Asia/Singapore. The clock stops ticking in hidden tabs and catches up on return.
 
+The clock's idle readout shows time and a short timezone. Hover, keyboard focus or tap reveals its selector; Escape, outside click or a selection dismisses it. The square beside the workspace menu collapses the sidebar to its three tabs. Drag the bottom edge to grow it, or focus that edge and use Up/Down, Home (original minimum), or End (maximum). Height and collapse preferences are device-local and survive reload. Viewport changes clamp the displayed height above the dock without overwriting a taller saved value. On phones, opening chat temporarily shows only the tab rail; selecting a tab opens the board above chat. Closing chat restores the saved layout. No board data or source schedules change with these preferences.
+
+Focused verification: resize bounds/invalid storage and clock regressions pass; browser checks cover drag and keyboard resize, collapse/height after reload, desktop chat coexistence, phone tab access, 320/390px fit, hover/focus/tap clock controls, Escape/outside dismissal, and no console errors. Shared glass tokens now cover the quick board, clock and outer modal surfaces, with opaque fallbacks where blur is unsupported.
+
 ## Manager tasks
 
 `node scripts/publish-daily-tasks.mjs --input <private-daily-task-snapshot.json> --dry-run`

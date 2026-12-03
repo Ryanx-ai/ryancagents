@@ -1,4 +1,4 @@
-.dialog { width: min(1000px, calc(100vw - 36px)); max-width: none; max-height: calc(100dvh - 36px); margin: auto; padding: 0; overflow: hidden; color: #eee6d2; background: rgb(24 37 46 / 96%); border: 1px solid #d7c19b66; border-radius: 14px; box-shadow: 0 28px 100px #06101999, inset 0 1px #fff5df12; backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.dialog { width: min(1000px, calc(100vw - 36px)); max-width: none; max-height: calc(100dvh - 36px); margin: auto; padding: 0; overflow: hidden; color: #eee6d2; background: var(--glass-surface); border: 1px solid #d7c19b66; border-radius: 14px; box-shadow: 0 28px 100px #06101999, inset 0 1px #fff5df12; backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
 .dialog::backdrop { background: #09131b9c; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .shell { display: flex; flex-direction: column; height: min(760px, calc(100dvh - 38px)); max-height: calc(100dvh - 38px); }
 .header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 22px 26px 19px; flex-shrink: 0; }
@@ -226,3 +226,6 @@
 .eventTime{font-size:12px;margin-top:8px}.noteFooter{flex:none;min-height:40px;padding:5px 9px 5px 14px}
 .views{gap:18px;overflow-x:auto}.views button{white-space:nowrap;flex:none}
 @media(max-width:640px){.notes,.withEditor .notes{grid-template-columns:1fr;grid-auto-rows:202px}.views{gap:14px}.views button{font-size:11px}.board{padding:12px}}
+
+.dialog{border-color:var(--glass-edge)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.dialog{background:rgb(27 39 50 / 92%)}}

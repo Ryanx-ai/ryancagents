@@ -5,7 +5,7 @@
  margin: auto;
  padding: 0;
  overflow: hidden;
- background: rgb(22 35 47 / 95%);
+ background: var(--glass-surface);
  border: 1px solid rgb(226 199 153 / 40%);
  border-radius: 14px;
  color: #f1e5ca;
@@ -123,3 +123,6 @@
 @media (prefers-reduced-motion: reduce) {
  .mirror :global(.ryan-sprite) { animation: none; }
 }
+
+.dialog{border-color:var(--glass-edge)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.dialog{background:rgb(27 39 50 / 92%)}}

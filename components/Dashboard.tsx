@@ -2,10 +2,11 @@
 import useMotionPreference from './useMotionPreference';
 import {memo,useEffect,useState,useCallback,useRef,useMemo} from 'react';
 import dynamic from 'next/dynamic';
-import {Activity,GitBranch,SlidersHorizontal,Sun,Moon,Pause,Play,LockKeyhole,X,Send,ArrowUpRight,BarChart3,Radio,Maximize,Minimize,Gamepad2,RefreshCw,Search,LogOut,Info,ClipboardList,Bell,ChevronDown} from 'lucide-react';
+import {Activity,GitBranch,SlidersHorizontal,Sun,Moon,Pause,Play,LockKeyhole,X,Send,ArrowUpRight,BarChart3,Radio,Maximize,Minimize,Gamepad2,RefreshCw,Search,LogOut,Info,ClipboardList,Bell,ChevronDown,PanelLeftClose,PanelLeftOpen} from 'lucide-react';
 import Office,{Ryan} from './Office';
 import OfficeClock from './OfficeClock';
 import OfficeBoard,{type BoardTab} from './OfficeBoard';
+import useBoardDisclosure from './useBoardDisclosure';
 import HqBrand from './HqBrand';
 import LowUsageControl from './LowUsageControl';
 import useLowPower from './useLowPower';
@@ -90,10 +91,16 @@ function useVisiblePolling(task:()=>Promise<PollResult>,session:string|null,urge
 export default function Dashboard(){return <WardrobeProvider><OfficeDashboard/></WardrobeProvider>;}
 function OfficeDashboard(){
  const lowPower=useLowPower();
+ const sidebar=useBoardDisclosure();
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [connection,setConnection]=useState('locked');
  const [serviceError,setServiceError]=useState('');
  const [selected,setSelected]=useState<AgentId|null>(null);
+ const [chatBoardOpen,setChatBoardOpen]=useState(false);
+ useEffect(()=>setChatBoardOpen(false),[selected]);
+ // Phones keep a reachable tab rail beside chat; opening it is an explicit overlay.
+ const sidebarExpanded=selected&&sidebar.narrow?chatBoardOpen:sidebar.expanded;
+ const setSidebarExpanded=(next:boolean)=>{sidebar.setExpanded(next);setChatBoardOpen(!!selected&&sidebar.narrow&&next);};
  const [profile,setProfile]=useState<AgentId|null>(null);
  const [wardrobe,setWardrobe]=useState<AgentId|null>(null);
  const [creatingAgent,setCreatingAgent]=useState(false);
@@ -157,7 +164,7 @@ function OfficeDashboard(){
    if(chatRef.current?.contains(event.target)||document.querySelector('dialog[open]'))return;
    // Agent buttons choose explicitly on click. Let that action complete without
    // closing/reopening the current chat during its preceding pointer event.
-   if(event.target.closest('.world-ryan,.avatar-shortcut,[data-agent-dock]'))return;
+   if(event.target.closest('.world-ryan,.avatar-shortcut,[data-agent-dock],[data-office-board],.sidebar-toggle'))return;
    setSelected(null);
   };
   document.addEventListener('pointerdown',dismiss,true);
@@ -335,8 +342,8 @@ function OfficeDashboard(){
  return <div className={`game-shell ${unlock?'office-locked':''}`}><div className="office-stage" inert={unlock} aria-hidden={unlock?true:undefined}>
   <Office states={states} selected={selected} onSelect={choose} onProfile={setProfile} night={night} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} reviewed={reviews} pendingCounts={pendingCounts} online={online}/>
   <OfficeClock onNightChange={setAutoNight}/>
-  <OfficeBoard data={demo?null:board.data} error={board.error} busyIds={board.busyIds} onOpen={openBoardAt} onUpdate={board.update} hidden={!!selected||!!panel||boardOpen||!!profile||!!wardrobe||creatingAgent}/>
-  <div className="hud-top-left"><HqBrand onClick={()=>{setSelected(null);setPanel(null);}}/>{demo&&<button className="demo-badge" onClick={()=>setDemo(false)}>Demo <X size={12}/></button>}</div>
+  <OfficeBoard data={demo?null:board.data} error={board.error} busyIds={board.busyIds} onOpen={openBoardAt} onUpdate={board.update} expanded={sidebarExpanded} onExpandedChange={setSidebarExpanded} overChat={!!selected&&sidebar.narrow&&sidebarExpanded} preferenceError={sidebar.error} hidden={!!panel||boardOpen||!!profile||!!wardrobe||creatingAgent}/>
+  <div className="hud-top-left"><HqBrand onClick={()=>{setSelected(null);setPanel(null);}}/><button type="button" className="sidebar-toggle" aria-label={sidebarExpanded?"Collapse sidebar":"Expand sidebar"} aria-expanded={sidebarExpanded} aria-controls="office-quick-board" title={sidebarExpanded?"Collapse sidebar":"Expand sidebar"} onClick={()=>setSidebarExpanded(!sidebarExpanded)}>{sidebarExpanded?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</button>{demo&&<button className="demo-badge" onClick={()=>setDemo(false)}>Demo <X size={12}/></button>}</div>
   <div className="hud-top-right"><LowUsageControl request={demo?undefined:request} calendar={board.data?.calendar} key={unlock?'usage-locked':'usage-unlocked'} lowPower={lowPower.enabled} onChange={lowPower.setEnabled} usage={demo?null:board.data?.usage??null} loading={board.loading} error={demo?'Source schedule is unavailable in Demo.':board.error} preferenceError={lowPower.error}/><button className={`signal-badge ${online?'connected':''}`} title={connection==='locked'?'Unlock office':online?'Bridge connected':serviceError||'Bridge offline'} onClick={()=>openPanel('settings')}><i/>{connection==='locked'&&!demo?<LockKeyhole size={13}/>:<Radio size={14}/>}</button><OfficeLighting key={unlock?'locked':'unlocked'} mode={lightingMode} night={night} onChange={setLightingMode}/><Button label={fullscreen?'Exit fullscreen':'Fullscreen'} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={17}/>:<Maximize size={17}/>}</Button></div>
   <div className={`hud-bottom ${profileStyles.loadout}`}><MemoAgentDock states={states} reviewed={reviews} online={online} selected={selected} pendingCounts={pendingCounts} onSelect={choose} onCreate={openCreator} disabled={unlock}/><div className="hud-dock"><Button label="Activity" active={panel==='activity'} badge={activityCount} onClick={()=>openPanel('activity')}><Activity size={19}/></Button><Button label="Workflows" active={panel==='workflow'} onClick={()=>openPanel('workflow')}><GitBranch size={19}/></Button><Button label="Stats" badge={toReview} active={panel==='stats'} onClick={()=>openPanel('stats')}><BarChart3 size={19}/></Button><Button label="Blackboard" badge={board.error||board.data&&['stale','error','waiting'].includes(board.data.calendar.status)?'!':undefined} active={boardOpen} onClick={openBoard}><ClipboardList size={19}/></Button><span className="dock-divider"/><Button label={motion.enabled?'Pause animations':'Resume animations'} active={!motion.enabled} onClick={()=>motion.setEnabled(!motion.enabled)}>{!motion.enabled?<Play size={17}/>:<Pause size={17}/>}</Button><Button label="Settings" active={panel==='settings'} onClick={()=>openPanel('settings')}><SlidersHorizontal size={19}/></Button></div></div>
   {!unlock&&!demo&&reminders.due.length>0&&!selected&&!panel&&!boardOpen&&!profile&&!wardrobe&&!creatingAgent&&<button type="button" className="jenn-due-notice" onClick={()=>{choose('jenn');setRemindersOpen(true);}}><Bell size={15}/><span>Jenn · {reminders.due.length} {reminders.due.length===1?'reminder':'reminders'} due<small>{reminders.due[0].prompt}</small></span></button>}

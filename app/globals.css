@@ -12,6 +12,9 @@
   --glass-hud: rgb(29 42 54 / 46%);
   --glass-edge: rgb(240 234 218 / 28%);
   --glass-highlight: rgb(255 250 235 / 15%);
+  --hq-glass-background: var(--glass-hud);
+  --hq-glass-border: var(--glass-edge);
+  --hq-glass-blur: 18px;
 }
 .floating-panel,
 .unlock-dialog,
@@ -308,3 +311,11 @@
 .jenn-due-notice small { display:block; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#c0c9ca; margin-top:4px; }
 /* Keep the explicit workspace chooser above passive reminder banners. */
 .hud-top-left:has(#hq-workspace-menu) { z-index: 23; }
+
+/* One glass treatment for the workspace controls and its collapsible board. */
+.sidebar-toggle{display:grid;place-items:center;width:42px;height:42px;flex:none;border:1px solid var(--glass-edge);border-radius:9px;background:var(--glass-hud);color:#e0d6c0;backdrop-filter:blur(14px) saturate(125%);-webkit-backdrop-filter:blur(14px) saturate(125%);box-shadow:0 8px 24px #08101933,inset 0 1px 0 var(--glass-highlight)}
+.sidebar-toggle:hover{border-color:#e5d3ac9c;background:var(--glass-surface)}
+@media(max-width:800px){.hud-top-left{gap:6px}.sidebar-toggle{width:36px;height:39px}}
+@media(max-width:420px){.hud-top-left{left:10px;gap:5px}.hud-top-right{right:10px;gap:4px}.hud-top-right>button,.hud-top-right>.signal-badge{width:29px!important;min-width:29px!important;max-width:29px!important;height:36px;padding:0;justify-content:center}.hud-top-right>.signal-badge{gap:3px}.hud-top-right>.signal-badge svg{width:12px}.hud-top-right>button svg{width:16px}.sidebar-toggle{width:32px}}
+
+@media(max-width:800px){.game-shell .floating-panel.chat-panel{left:50px;right:10px;width:auto;min-width:0}.chat-panel .panel-header{gap:7px;padding-inline:10px}.chat-panel .panel-header h2{font-size:15px}}

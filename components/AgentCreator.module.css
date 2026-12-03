@@ -9,7 +9,7 @@
  padding: 0;
  overflow: hidden;
  color: var(--creator-ink);
- background: rgb(21 35 47 / 94%);
+ background: var(--glass-surface);
  border: 1px solid rgb(224 198 151 / 36%);
  border-radius: 16px;
  box-shadow: 0 30px 100px rgb(4 12 20 / 54%), inset 0 1px rgb(255 245 220 / 8%);
@@ -232,3 +232,6 @@
  .savedDescription { font-size: 13px; margin-top: 16px; }
  .savedActions { gap: 14px; margin-top: 21px; }
 }
+
+.dialog{border-color:var(--glass-edge)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.dialog{background:rgb(27 39 50 / 92%)}}
