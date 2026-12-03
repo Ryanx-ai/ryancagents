@@ -4,6 +4,8 @@ export const releaseNotes={
  date:'2026-12-03',
  dateLabel:'3 December 2026',
  items:[
+  {title:'Edit your pipeline',text:'Change a stage or add a company from Pipeline Ryan’s tracker. Network updates the Contact Map and verifies the result before HQ marks it applied. Requests wait for your connected Mac; the shared Sales Pipeline stays unchanged. Sort, filter, hide and restore accounts in HQ.'},
+  {title:'Refresh without signing in again',text:'Use Refresh HQ in the dock or Settings to reload saved live data while keeping your sign-in, chat and drafts. A normal browser reload still locks the office. This does not load a new site version.'},
   {title:'Pipeline Ryan',text:'Your existing Proposal agent now covers the commercial pipeline as well. Open Chat or Pipeline tracker for a source-backed account grid: proposals, quotations, invoices and next actions, with unknown amounts and source check times made explicit. Chat history and Proposal Studio stay available.'},
   {title:'Glass controls that stay out of the way',text:'Collapse the sidebar beside the workspace name, or drag its bottom edge taller. Your layout stays saved, including while chatting. The clock shows time and timezone; hover, focus or tap it for options. Panels share the translucent glass finish.'},
   {title:'A clearer daily board',text:'A crisp clock supports Singapore or automatic device time. Use the left-side Calendar, Active deals and Tasks shortcuts. Add, edit or remove deals on this board; manual changes survive Manager snapshots. Dated Manager tasks keep your Done status and edits. Calendar scheduling remains in Singapore time.'},

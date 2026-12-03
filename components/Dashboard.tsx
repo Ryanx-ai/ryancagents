@@ -2,7 +2,7 @@
 import useMotionPreference from './useMotionPreference';
 import {memo,useEffect,useState,useCallback,useRef,useMemo} from 'react';
 import dynamic from 'next/dynamic';
-import {Activity,GitBranch,SlidersHorizontal,Sun,Moon,Pause,Play,LockKeyhole,X,Send,ArrowUpRight,BarChart3,Radio,Maximize,Minimize,Gamepad2,RefreshCw,Search,LogOut,Info,ClipboardList,Bell,ChevronDown,PanelLeftClose,PanelLeftOpen} from 'lucide-react';
+import {Activity,GitBranch,SlidersHorizontal,Sun,Moon,Pause,Play,LockKeyhole,X,Send,ArrowUpRight,BarChart3,Radio,Maximize,Minimize,Gamepad2,RefreshCw,Search,LogOut,Info,ClipboardList,Bell,ChevronDown,PanelLeftClose,PanelLeftOpen,Check,TriangleAlert} from 'lucide-react';
 import Office,{Ryan} from './Office';
 import OfficeClock from './OfficeClock';
 import OfficeBoard,{type BoardTab} from './OfficeBoard';
@@ -25,6 +25,7 @@ import ReleaseStatus,{observeRelease} from './ReleaseStatus';
 import ImageDraft from './ImageDraft';
 import {useImageDraft} from './useImageDraft';
 import type {ImageAttachment} from '../lib/image-attachments.mjs';
+import type {PipelineEditInput,PipelineEditView} from '../lib/pipeline-edits.mjs';
 import {imageAcceptance,type ImageSubmission} from '../lib/image-acceptance.mjs';
 import useReminders from './useReminders';
 import JennReminders from './JennReminders';
@@ -32,6 +33,7 @@ import {completionKey,completionRows} from '../lib/completions.mjs';
 import {unfinishedByAgent,taskActivityRows,type ChatMessage,type ChatOutput,type ChatCompletion} from '../lib/chat-history.mjs';
 import {parseBulkReviewReceipt,bulkReviewFeedback,demoBulkReviewReceipt,type BulkReviewRequest,type BulkReviewState} from '../lib/bulk-review.mjs';
 import {clearSubmittedDraft,appendVoiceDraft} from '../lib/chat-drafts.mjs';
+import {createHqRefresh,emptyHqRefresh,type HqRefreshController} from '../lib/hq-refresh.mjs';
 import {pollRetryDelay,pollRetryAfter,createVisiblePoller,type PollResult,type VisiblePoller} from '../lib/polling.mjs';
 import {agents,emptyAgents,type AgentId,type AgentState,type Snapshot} from '../lib/model';
 import {avatarMode,mergeReviews} from '../lib/game-state.mjs';
@@ -127,6 +129,7 @@ function OfficeDashboard(){
  const [bulkReviews,setBulkReviews]=useState<Record<string,BulkReviewState>>({});
  const bulkLocks=useRef(new Map<string,string[]>());
  const [messages,setMessages]=useState<Message[]>([]);
+ const [pipelineEdits,setPipelineEdits]=useState<PipelineEditView[]>([]);
  const [history,setHistory]=useState<ChatOutput[]>([]);
  const [expired,setExpired]=useState<Record<string,boolean>>({});
  const [historyLoaded,setHistoryLoaded]=useState(false);
@@ -144,6 +147,11 @@ function OfficeDashboard(){
  const [sessionToken,setSessionToken]=useState<string|null>(null);
  const tokenRef=useRef<string|null>(null);
  const authEpoch=useRef(0);
+ const [hqRefresh,setHqRefresh]=useState(emptyHqRefresh);
+ const hqRefreshController=useRef<HqRefreshController|null>(null);
+ if(!hqRefreshController.current)hqRefreshController.current=createHqRefresh({onChange:setHqRefresh});
+ useEffect(()=>()=>hqRefreshController.current?.stop(),[]);
+ useEffect(()=>{if(demo){hqRefreshController.current?.stop();setHqRefresh(emptyHqRefresh());}},[demo]);
  const etags=useRef(new Map<string,string>());
  const refreshFailures=useRef(0);const messageFailures=useRef(0);
  const messageGeneration=useRef(0);const messagePollSequence=useRef(0);const refreshSequence=useRef(0);
@@ -157,7 +165,7 @@ function OfficeDashboard(){
  const messageRequest=useRef<{id:string;agentId:AgentId;prompt:string;attachments?:ImageAttachment[]}|null>(null);
  const imageSubmission=useRef<ImageSubmission|null>(null),acceptedImageReceipt=useRef<string|null>(null);
  const chatRef=useRef<HTMLElement>(null);
- const lockOffice=useCallback(()=>{authEpoch.current++;tokenRef.current=null;etags.current.clear();refreshFailures.current=0;messageFailures.current=0;setServiceError('');setSending(false);setUnlocking(false);setSessionToken(null);setConnection('locked');setSnapshot(null);setMessages([]);setHistory([]);setExpired({});setHistoryLoaded(false);setHistoryError('');setReviewsLoaded(false);setChatTarget(null);setReviewed({});setCompleted({});setDemoCompleted({});setReviewing({});setBulkReviews({});bulkLocks.current.clear();setDrafts({});setSelected(null);setProfile(null);setWardrobe(null);setCreatingAgent(false);setBoardOpen(false);setPanel(null);setDemo(false);setLightingMode('auto');setAccessKey('');setPersonalKey('');messageRequest.current=null;imageSubmission.current=null;acceptedImageReceipt.current=null;},[]);
+ const lockOffice=useCallback(()=>{hqRefreshController.current?.stop();setHqRefresh(emptyHqRefresh());authEpoch.current++;tokenRef.current=null;etags.current.clear();refreshFailures.current=0;messageFailures.current=0;setServiceError('');setSending(false);setUnlocking(false);setSessionToken(null);setConnection('locked');setSnapshot(null);setMessages([]);setPipelineEdits([]);setHistory([]);setExpired({});setHistoryLoaded(false);setHistoryError('');setReviewsLoaded(false);setChatTarget(null);setReviewed({});setCompleted({});setDemoCompleted({});setReviewing({});setBulkReviews({});bulkLocks.current.clear();setDrafts({});setSelected(null);setProfile(null);setWardrobe(null);setCreatingAgent(false);setBoardOpen(false);setPanel(null);setDemo(false);setLightingMode('auto');setAccessKey('');setPersonalKey('');messageRequest.current=null;imageSubmission.current=null;acceptedImageReceipt.current=null;},[]);
  useEffect(()=>setHydrated(true),[]);
  useEffect(()=>{
   if(!selected||unlock||profile||wardrobe||creatingAgent||boardOpen)return;
@@ -166,7 +174,7 @@ function OfficeDashboard(){
    if(chatRef.current?.contains(event.target)||document.querySelector('dialog[open]'))return;
    // Agent buttons choose explicitly on click. Let that action complete without
    // closing/reopening the current chat during its preceding pointer event.
-   if(event.target.closest('.world-ryan,.avatar-shortcut,[data-agent-dock],[data-office-board],.sidebar-toggle'))return;
+   if(event.target.closest('.world-ryan,.avatar-shortcut,[data-agent-dock],[data-office-board],.sidebar-toggle,[data-hq-refresh]'))return;
    setSelected(null);
   };
   document.addEventListener('pointerdown',dismiss,true);
@@ -175,11 +183,16 @@ function OfficeDashboard(){
  const request=useCallback(async(url:string,init:RequestInit={})=>{
   const token=tokenRef.current;if(!token)throw new Error('Unlock the office first.');
   const isRead=!init.method||init.method==='GET';const cached=isRead?etags.current.get(url):null;
-  const r=await fetch(url,{...init,signal:init.signal??AbortSignal.timeout(20000),headers:{...init.headers,Authorization:`Bearer ${token}`,...(cached?{'If-None-Match':cached}:{})}});
-  if(tokenRef.current!==token)throw new Error('Session ended.');
-  if(r.status===401){lockOffice();throw new Error('Unlock the office again.');}
-  if(r.ok||r.status===304)observeRelease(r.headers);
-  return r;
+  if(!isRead)hqRefreshController.current?.interrupted();
+  try{
+   const r=await fetch(url,{...init,signal:init.signal??AbortSignal.timeout(20000),headers:{...init.headers,Authorization:`Bearer ${token}`,...(cached?{'If-None-Match':cached}:{})}});
+   if(tokenRef.current!==token)throw new Error('Session ended.');
+   if(r.status===401){lockOffice();throw new Error('Unlock the office again.');}
+   if(r.ok||r.status===304)observeRelease(r.headers);
+   if(isRead)await hqRefreshController.current?.response(url,r);
+   if(tokenRef.current!==token)throw new Error('Session ended.');
+   return r;
+  }catch(cause){if(isRead&&tokenRef.current===token)hqRefreshController.current?.failed(url);throw cause;}
  },[lockOffice]);
  const imageDraft=useImageDraft(sessionToken,request);
  const reminders=useReminders(demo?null:sessionToken,request,selected==='jenn'&&remindersOpen);
@@ -219,7 +232,7 @@ function OfficeDashboard(){
   }
  },[request]);
  const wakeActivity=useVisiblePolling(refresh,demo?null:sessionToken);
- const waitingForReply=messages.some(m=>['pending','planning','queued','delivered'].includes(m.status));
+ const waitingForReply=messages.some(m=>['pending','planning','queued','delivered'].includes(m.status))||pipelineEdits.some(edit=>edit.status==='processing');
  const pollMessages=useCallback(async():Promise<PollResult>=>{
   if(!sessionToken)return idleDelay();let retryAfter:string|null=null;
   const generation=messageGeneration.current;const sequence=++messagePollSequence.current;
@@ -230,7 +243,7 @@ function OfficeDashboard(){
    if(r.status!==304){
     if(!r.ok)throw new Error(data?.error||'History is unavailable. Retrying shortly.');
     if(!Array.isArray(data?.messages)||!Array.isArray(data?.completions)||!data.completed||typeof data.completed!=='object'||Array.isArray(data.completed)||Object.values(data.completed).some(flag=>flag!==true)||!data.reviewed||typeof data.reviewed!=='object'||Array.isArray(data.reviewed)||Object.values(data.reviewed).some(at=>typeof at!=='string'||!Number.isFinite(Date.parse(at))))throw new Error('History could not be loaded completely. Retrying shortly.');
-    setMessages(data.messages);setHistory(data.completions);setExpired(current=>mergeFlags(current,data.expired&&typeof data.expired==='object'&&!Array.isArray(data.expired)?data.expired:{}));
+    setMessages(data.messages);setPipelineEdits(Array.isArray(data.pipelineEdits)?data.pipelineEdits:[]);setHistory(data.completions);setExpired(current=>mergeFlags(current,data.expired&&typeof data.expired==='object'&&!Array.isArray(data.expired)?data.expired:{}));
     setReviewed(current=>mergeReviewState(current,data.reviewed));setCompleted(current=>mergeFlags(current,data.completed));setHistoryLoaded(true);setReviewsLoaded(true);
     if(r.headers.get('etag'))etags.current.set('/api/messages',r.headers.get('etag')!);
    }
@@ -252,7 +265,24 @@ function OfficeDashboard(){
   imageDraft.clear();if(imageSubmission.current?.id===receipt.id)imageSubmission.current=null;if(messageRequest.current?.id===receipt.id)messageRequest.current=null;
  },[messages,imageDraftId,setDrafts]);
 
+ async function queuePipelineChange(input:PipelineEditInput){
+  const epoch=authEpoch.current;
+  const response=await request('/api/board/pipeline/edits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)});
+  const result=await response.json();
+  if(authEpoch.current!==epoch)throw new Error('HQ was locked. Unlock and check Changes before retrying.');
+  if(!response.ok)throw Object.assign(new Error(result.error||'Could not queue this change.'),{status:response.status});
+  if(!result.ok||result.edit?.requestId!==input.requestId)throw new Error('The request receipt was incomplete. Retry the same request.');
+  messageGeneration.current++;etags.current.delete('/api/messages');
+  setPipelineEdits(current=>[result.edit,...current.filter(edit=>edit.requestId!==result.edit.requestId)]);
+  void wakeMessages();
+ }
  const retryHistory=useCallback(()=>Promise.all([wakeMessages(),wakeActivity()]),[wakeMessages,wakeActivity]);
+ const refreshBlocked=unlock||demo||sending||!!reminders.busy||Object.values(reviewing).some(Boolean)||bulkLocks.current.size>0||board.busyIds.size>0;
+ function refreshHq(){
+  if(refreshBlocked||!tokenRef.current)return;
+  hqRefreshController.current?.start([wakeActivity,wakeMessages,board.refresh,reminders.refresh]);
+ }
+ const refreshLabel=hqRefresh.busy?'Refreshing HQ live data…':hqRefresh.message||'Refresh HQ live data';
  useEffect(()=>{const restored=(e:PageTransitionEvent)=>{if(e.persisted)lockOffice();};window.addEventListener('pageshow',restored);return()=>window.removeEventListener('pageshow',restored);},[lockOffice]);
  useEffect(()=>{let timer:ReturnType<typeof setTimeout>;const tick=(advance=false)=>{clearTimeout(timer);if(document.hidden)return;setNow(Date.now());if(demo&&advance)setDemoStep(x=>x+1);timer=setTimeout(()=>tick(true),6000);};const wake=()=>tick();wake();document.addEventListener('visibilitychange',wake);window.addEventListener('focus',wake);window.addEventListener('pageshow',wake);return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',wake);window.removeEventListener('focus',wake);window.removeEventListener('pageshow',wake);};},[demo]);
  useEffect(()=>{const changed=()=>setFullscreen(!!document.fullscreenElement);document.addEventListener('fullscreenchange',changed);const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){setSelected(null);setPanel(null);}};window.addEventListener('keydown',escape);return()=>{document.removeEventListener('fullscreenchange',changed);window.removeEventListener('keydown',escape);};},[]);
@@ -347,7 +377,7 @@ function OfficeDashboard(){
   <OfficeBoard data={demo?null:board.data} error={board.error} busyIds={board.busyIds} onOpen={openBoardAt} onUpdate={board.update} expanded={sidebarExpanded} onExpandedChange={setSidebarExpanded} overChat={!!selected&&sidebar.narrow&&sidebarExpanded} preferenceError={sidebar.error} hidden={!!panel||boardOpen||!!profile||!!wardrobe||creatingAgent}/>
   <div className="hud-top-left"><HqBrand onClick={()=>{setSelected(null);setPanel(null);}}/><button type="button" className="sidebar-toggle" aria-label={sidebarExpanded?"Collapse sidebar":"Expand sidebar"} aria-expanded={sidebarExpanded} aria-controls="office-quick-board" title={sidebarExpanded?"Collapse sidebar":"Expand sidebar"} onClick={()=>setSidebarExpanded(!sidebarExpanded)}>{sidebarExpanded?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</button>{demo&&<button className="demo-badge" onClick={()=>setDemo(false)}>Demo <X size={12}/></button>}</div>
   <div className="hud-top-right"><LowUsageControl request={demo?undefined:request} calendar={board.data?.calendar} key={unlock?'usage-locked':'usage-unlocked'} lowPower={lowPower.enabled} onChange={lowPower.setEnabled} usage={demo?null:board.data?.usage??null} loading={board.loading} error={demo?'Source schedule is unavailable in Demo.':board.error} preferenceError={lowPower.error}/><button className={`signal-badge ${online?'connected':''}`} title={connection==='locked'?'Unlock office':online?'Bridge connected':serviceError||'Bridge offline'} onClick={()=>openPanel('settings')}><i/>{connection==='locked'&&!demo?<LockKeyhole size={13}/>:<Radio size={14}/>}</button><OfficeLighting key={unlock?'locked':'unlocked'} mode={lightingMode} night={night} onChange={setLightingMode}/><Button label={fullscreen?'Exit fullscreen':'Fullscreen'} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={17}/>:<Maximize size={17}/>}</Button></div>
-  <div className={`hud-bottom ${profileStyles.loadout}`}><MemoAgentDock states={states} reviewed={reviews} online={online} selected={selected} pendingCounts={pendingCounts} onSelect={choose} onCreate={openCreator} disabled={unlock}/><div className="hud-dock"><Button label="Activity" active={panel==='activity'} badge={activityCount} onClick={()=>openPanel('activity')}><Activity size={19}/></Button><Button label="Workflows" active={panel==='workflow'} onClick={()=>openPanel('workflow')}><GitBranch size={19}/></Button><Button label="Stats" badge={toReview} active={panel==='stats'} onClick={()=>openPanel('stats')}><BarChart3 size={19}/></Button><Button label="Blackboard" badge={board.error||board.data&&['stale','error','waiting'].includes(board.data.calendar.status)?'!':undefined} active={boardOpen} onClick={openBoard}><ClipboardList size={19}/></Button><span className="dock-divider"/><Button label={motion.enabled?'Pause animations':'Resume animations'} active={!motion.enabled} onClick={()=>motion.setEnabled(!motion.enabled)}>{!motion.enabled?<Play size={17}/>:<Pause size={17}/>}</Button><Button label="Settings" active={panel==='settings'} onClick={()=>openPanel('settings')}><SlidersHorizontal size={19}/></Button></div></div>
+  <div className={`hud-bottom ${profileStyles.loadout}`}><MemoAgentDock states={states} reviewed={reviews} online={online} selected={selected} pendingCounts={pendingCounts} onSelect={choose} onCreate={openCreator} disabled={unlock}/><div className="hud-dock"><Button label="Activity" active={panel==='activity'} badge={activityCount} onClick={()=>openPanel('activity')}><Activity size={19}/></Button><Button label="Workflows" active={panel==='workflow'} onClick={()=>openPanel('workflow')}><GitBranch size={19}/></Button><Button label="Stats" badge={toReview} active={panel==='stats'} onClick={()=>openPanel('stats')}><BarChart3 size={19}/></Button><Button label="Blackboard" badge={board.error||board.data&&['stale','error','waiting'].includes(board.data.calendar.status)?'!':undefined} active={boardOpen} onClick={openBoard}><ClipboardList size={19}/></Button><span className="dock-divider"/><Button label={motion.enabled?'Pause animations':'Resume animations'} active={!motion.enabled} onClick={()=>motion.setEnabled(!motion.enabled)}>{!motion.enabled?<Play size={17}/>:<Pause size={17}/>}</Button><button type="button" data-hq-refresh className="hud-button" aria-label="Refresh HQ" title={demo?"Switch off Demo to refresh HQ.":refreshLabel} aria-busy={hqRefresh.busy} disabled={refreshBlocked||hqRefresh.busy} onClick={refreshHq}>{hqRefresh.busy?<RefreshCw className="spin" size={17}/>:hqRefresh.result==='success'?<Check size={17}/>:hqRefresh.result==='error'?<TriangleAlert size={17}/>:<RefreshCw size={17}/>}</button><Button label="Settings" active={panel==='settings'} onClick={()=>openPanel('settings')}><SlidersHorizontal size={19}/></Button></div></div>
   {!unlock&&!demo&&reminders.due.length>0&&!selected&&!panel&&!boardOpen&&!profile&&!wardrobe&&!creatingAgent&&<button type="button" className="jenn-due-notice" onClick={()=>{choose('jenn');setRemindersOpen(true);}}><Bell size={15}/><span>Jenn · {reminders.due.length} {reminders.due.length===1?'reminder':'reminders'} due<small>{reminders.due[0].prompt}</small></span></button>}
   {chosen&&state&&<section ref={chatRef} className={`floating-panel chat-panel ${chosen.id==='proposal'&&pipelineTab==='tracker'?'pipeline-chat-panel':''}`} role="dialog" aria-label={`Chat with ${chosen.name}`}>
    <header className="panel-header"><div className="chat-avatar" style={{'--agent-color':chosen.color} as React.CSSProperties}><Ryan size={54} still agentId={chosen.id}/></div><div><div className={profileStyles.nameRow}><h2>{chosen.name}</h2><button type="button" className={profileStyles.infoButton} onClick={()=>setProfile(chosen.id)} aria-label={`View ${chosen.name} profile`} title="Character profile" aria-haspopup="dialog"><Info size={15} aria-hidden="true"/></button></div><span className={`compact-status ${mode}`}>{!online||mode==='offline'?'Offline':(mode==='review'||mode==='idle'&&!!pendingCounts[chosen.id])?'Ready for review':mode==='attention'?'Needs attention':mode==='working'?'Working':'Idle'}</span></div>{chosen.thread&&<a className="hud-button" href={`codex://threads/${chosen.thread}`} aria-label="Open original Codex chat" title="Open in Codex"><ArrowUpRight size={17}/></a>}<button className="hud-button" onClick={()=>setSelected(null)} aria-label="Close chat"><X size={18}/></button></header>
@@ -360,14 +390,15 @@ function OfficeDashboard(){
    {error&&<p className="inline-error" role="alert">{error}</p>}
    <form className={`prompt-composer ${imageDrag?'image-drag':''}`} method="post" onSubmit={send} onDragOver={event=>{if(chosen.id==='designer'&&event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect=sending||demo?'none':'copy';setImageDrag(!sending&&!demo);}}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))setImageDrag(false);}} onDrop={event=>{if(chosen.id==='designer'&&event.dataTransfer.files.length){event.preventDefault();setImageDrag(false);if(!sending&&!demo)void imageDraft.add(Array.from(event.dataTransfer.files));}}} onPaste={event=>{if(chosen.id==='designer'&&event.clipboardData.files.length){event.preventDefault();if(!sending&&!demo)void imageDraft.add(Array.from(event.clipboardData.files));}}}><textarea aria-label={`Message ${chosen.name}`} placeholder={chosen.id==='manager'?'Summarize, plan, or delegate…':`Message ${chosen.name}…`} value={drafts[chosen.id]||''} maxLength={4000} onChange={e=>setDrafts(v=>({...v,[chosen.id]:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!e.repeat)e.currentTarget.form?.requestSubmit();}}}/>{chosen.id==='designer'&&<ImageDraft draft={imageDraft} disabled={sending||demo||unlock}/>} {chosen.id==='designer'&&!unlock&&!profile&&!wardrobe&&!creatingAgent&&!boardOpen&&<DesignerVoiceInput disabled={sending} onBusyChange={setVoiceBusy} remainingChars={Math.max(0,4000-(drafts.designer?.length||0)-(drafts.designer?1:0))} onInsert={insertVoice}/>}<div className="composer-bottom">{chosen.thread?<a href={`codex://threads/${chosen.thread}`}><span className="codex-symbol">✳</span>Codex<ArrowUpRight size={11}/></a>:<span><span className="codex-symbol">✳</span>Manager · Codex</span>}<button className="send-button" type="submit" disabled={!hydrated||sending||chosen.id==='designer'&&(voiceBusy||imageDraft.items.length>0&&!imageDraft.ready)||!drafts[chosen.id]?.trim()} aria-label="Send to Codex">{sending?<RefreshCw className="spin" size={16}/>:<Send size={17}/>}</button></div></form>
    </div>
-   {chosen.id==='proposal'&&pipelineTab==='tracker'&&<PipelineTracker data={demo?null:board.data?.pipeline??null} loading={board.loading} error={board.error} onRefresh={board.refresh} onVisibility={board.pipelineVisibility} busyIds={board.busyIds} demo={demo}/>}
+   {chosen.id==='proposal'&&pipelineTab==='tracker'&&<PipelineTracker data={demo?null:board.data?.pipeline??null} loading={board.loading} error={board.error} onRefresh={board.refresh} onVisibility={board.pipelineVisibility} onEdit={queuePipelineChange} edits={demo?[]:pipelineEdits} online={online} busyIds={board.busyIds} demo={demo}/>}
   </section>}
   {panel&&<section className={`floating-panel utility-panel ${panel==='workflow'?`wide-panel ${profileStyles.workflowWindow}`:panel==='stats'?'review-panel':''}`} role="dialog" aria-label={panel}><header className="panel-header"><h2>{panel==='activity'?'Activity':panel==='workflow'?'Workflows':panel==='stats'?'Reviews & shortcuts':'Settings'}</h2><button className="hud-button" aria-label="Close panel" onClick={()=>setPanel(null)}><X size={18}/></button></header>
    {panel==='workflow'&&<Workflow states={states} events={eventList} messages={visibleMessages} online={online} demo={demo} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} onSelect={choose} onCreate={openCreator}/>}
    {panel==='activity'&&<><div className="activity-filters"><label><Search size={15}/><input aria-label="Search activity" placeholder="Search tasks or agents" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filter agent" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All</option>{agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div><div className="scroll-panel">{!demo&&!historyLoaded&&<p className="review-load-state" role="status">Loading saved tasks…</p>}{!demo&&historyError&&<div className="review-load-state" role="status"><span>{historyError}</span><button type="button" onClick={()=>void retryHistory()}>Retry</button></div>}{filteredTasks.map(row=><button className="event-row" key={row.id} onClick={()=>choose(row.agentId,row.completionId)}><i style={{background:agents.find(a=>a.id===row.agentId)?.color}}/><div><strong>{row.title}</strong><span>{agents.find(a=>a.id===row.agentId)?.name} · {row.kind==='attention'?'Needs attention':row.done?'Done':'Task complete · To review'}</span></div><time>{relative(row.at,now)}</time></button>)}{!filteredTasks.length&&(demo||historyLoaded)&&!historyError&&<div className="empty-state">{taskRows.length?'No matching tasks':'No completed tasks or current attention'}{(query||filter!=='all')&&<button type="button" className="settings-action" onClick={()=>{setQuery('');setFilter('all');}}>Clear filters</button>}</div>}</div></>}
    {panel==='stats'&&<ReviewSheet states={states} events={eventList} history={visibleHistory} expired={visibleExpired} reviewed={reviews} completed={completions} online={online} pending={reviewing} loading={!demo&&(!historyLoaded||!reviewsLoaded)} error={demo?'':historyError||serviceError} onRetry={retryHistory} bulkState={bulkReviews[`${bulkPrefix}:reviews:all`]} onDone={review} onAllDone={reviewAll} onSelect={choose} onPanel={openPanel}/>}
-   {panel==='settings'&&<div className="settings-panel"><ReleaseStatus busy={sending||voiceBusy||imageDraft.items.length>0||!!reminders.busy||!!reminders.draft.prompt||!!reminders.draft.time||Object.values(drafts).some(Boolean)||Object.values(reviewing).some(Boolean)||bulkLocks.current.size>0||board.busyIds.size>0||!!profile||!!wardrobe||creatingAgent||boardOpen}/>{serviceError&&<p className="inline-error" role="status">{serviceError}</p>}<a className="setting-row" href="https://vercel.com/pangea6/~/settings/billing" target="_blank" rel="noopener noreferrer"><span>Usage alert</span><b>US$10 <ArrowUpRight size={12}/></b></a><div className="setting-row"><span><Radio size={16}/>Bridge</span><b className={online?'online-text':''}>{connection==='locked'?'Locked':online?'Online':'Offline'}</b></div><div className="setting-row"><span><Gamepad2 size={16}/>Demo</span><button role="switch" aria-checked={demo} aria-label="Demo mode" className={`toggle ${demo?'on':''}`} onClick={toggleDemo}><i/></button></div><div className="setting-row lighting-setting"><span>{night?<Moon size={16}/>:<Sun size={16}/>}Lighting</span><LightingOptions mode={lightingMode} onChange={setLightingMode}/></div><div className="setting-row"><span><Pause size={16}/>Animations</span><button role="switch" aria-checked={motion.enabled} aria-label="Animations" className={`toggle ${motion.enabled?'on':''}`} onClick={()=>motion.setEnabled(!motion.enabled)}><i/></button></div><p className="release-hint">{motion.reduced?'System Reduce Motion is active; your saved preference will apply when it is off.':'Animations are independent of Low Power. Motion uses this device’s graphics; network checks stay unchanged.'}</p>{motion.error&&<p className="inline-error" role="status">{motion.error}</p>}<button className="settings-action" onClick={()=>void retryHistory()}><RefreshCw size={16}/>Refresh</button><button className="settings-action" onClick={lockOffice}><LogOut size={16}/>Lock</button><a className="settings-action" href="https://github.com/Ryanx-ai/ryancagents" target="_blank" rel="noreferrer"><GitBranch size={16}/>Source<ArrowUpRight size={13}/></a></div>}
+   {panel==='settings'&&<div className="settings-panel"><ReleaseStatus busy={sending||voiceBusy||imageDraft.items.length>0||!!reminders.busy||!!reminders.draft.prompt||!!reminders.draft.time||Object.values(drafts).some(Boolean)||Object.values(reviewing).some(Boolean)||bulkLocks.current.size>0||board.busyIds.size>0||!!profile||!!wardrobe||creatingAgent||boardOpen}/>{serviceError&&<p className="inline-error" role="status">{serviceError}</p>}<a className="setting-row" href="https://vercel.com/pangea6/~/settings/billing" target="_blank" rel="noopener noreferrer"><span>Usage alert</span><b>US$10 <ArrowUpRight size={12}/></b></a><div className="setting-row"><span><Radio size={16}/>Bridge</span><b className={online?'online-text':''}>{connection==='locked'?'Locked':online?'Online':'Offline'}</b></div><div className="setting-row"><span><Gamepad2 size={16}/>Demo</span><button role="switch" aria-checked={demo} aria-label="Demo mode" className={`toggle ${demo?'on':''}`} onClick={toggleDemo}><i/></button></div><div className="setting-row lighting-setting"><span>{night?<Moon size={16}/>:<Sun size={16}/>}Lighting</span><LightingOptions mode={lightingMode} onChange={setLightingMode}/></div><div className="setting-row"><span><Pause size={16}/>Animations</span><button role="switch" aria-checked={motion.enabled} aria-label="Animations" className={`toggle ${motion.enabled?'on':''}`} onClick={()=>motion.setEnabled(!motion.enabled)}><i/></button></div><p className="release-hint">{motion.reduced?'System Reduce Motion is active; your saved preference will apply when it is off.':'Animations are independent of Low Power. Motion uses this device’s graphics; network checks stay unchanged.'}</p>{motion.error&&<p className="inline-error" role="status">{motion.error}</p>}<button type="button" data-hq-refresh className="settings-action" disabled={refreshBlocked||hqRefresh.busy} aria-busy={hqRefresh.busy} onClick={refreshHq}><RefreshCw size={16} className={hqRefresh.busy?"spin":undefined}/>{hqRefresh.busy?"Refreshing HQ…":"Refresh HQ (live data)"}</button><p className="release-hint">Updates saved activity, chats, reviews, calendar, pipeline and reminders. Keeps this sign-in and your drafts. Site updates still load separately.</p>{hqRefresh.message&&<p className={hqRefresh.result==='error'?"inline-error":"release-hint"}>{hqRefresh.message}</p>}<button className="settings-action" onClick={lockOffice}><LogOut size={16}/>Lock</button><a className="settings-action" href="https://github.com/Ryanx-ai/ryancagents" target="_blank" rel="noreferrer"><GitBranch size={16}/>Source<ArrowUpRight size={13}/></a></div>}
   </section>}
+  <span role="status" aria-live="polite" style={{position:"absolute",width:1,height:1,padding:0,margin:-1,overflow:"hidden",clipPath:"inset(50%)",whiteSpace:"nowrap",border:0}}>{hqRefresh.message}</span>
   {error&&!selected&&!unlock&&<button className="toast" onClick={()=>setError('')}>{error}<X size={14}/></button>}
   </div>
   {!unlock&&boardOpen&&<Blackboard initialTab={boardEntry.tab} initialNoteId={boardEntry.noteId} data={board.data} loading={board.loading} error={demo?"Switch off Demo to use your live blackboard.":board.error} busyIds={board.busyIds} onRefresh={()=>board.refresh()} onCreate={board.create} onUpdate={board.update} onTag={board.tag} onOpportunityEdit={board.editOpportunity} onClose={()=>setBoardOpen(false)}/>}

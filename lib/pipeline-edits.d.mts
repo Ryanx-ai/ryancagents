@@ -1,0 +1,17 @@
+export type PipelineEditStage='Scheduled'|'Proposal'|'Negotiation'|'Quotation'|'Invoice'|'Handover';
+export type PipelineStageEdit={requestId:string;kind:'stage';recordId:string;expectedStage:string;expectedSourceCheckedAt:string;stage:PipelineEditStage};
+export type PipelineAddCompany={requestId:string;kind:'add_company';company:string;contact?:string|null;email?:string|null;website?:string|null;stage:PipelineEditStage};
+export type PipelineEditInput=PipelineStageEdit|PipelineAddCompany;
+export type PipelineEditView={requestId:string;kind:'stage'|'add_company';recordId:string|null;company:string;stage:PipelineEditStage;requestedAt:string;status:'queued'|'processing'|'needs_review'|'applied';reason:string|null;sourceUrl:string|null;retryAllowed:boolean};
+export type PipelineEditReceipt={requestId:string;status:'needs_review';reason:string}|{requestId:string;status:'applied';reason:string;recordId:string;sourceUrl:string;sourceCheckedAt:string;publishedRevision:string};
+export const PIPELINE_EDIT_STAGES:readonly PipelineEditStage[];
+export const PIPELINE_EDIT_LIMIT:number;
+export const CONTACT_MAP_ID:string;
+export function contactMapSourceUrl(value:unknown):boolean;
+export function validatePipelineEditInput(value:unknown):PipelineEditInput;
+export function pipelineEditInputDigest(value:unknown):string;
+export function pipelineEditViews(state:any):PipelineEditView[];
+export function pipelineEditInstruction(item:any):string;
+export function queuePipelineEdit(state:any,value:unknown,pipeline:any,now?:number):{changed?:boolean;value:{ok:true;created:boolean;edit:PipelineEditView}};
+export function validatePipelineEditReceipt(value:unknown):PipelineEditReceipt;
+export function savePipelineEditReceipt(state:any,value:unknown,pipeline:any,now?:number):{changed?:boolean;value:{ok:true;edit:PipelineEditView}};

@@ -8,7 +8,8 @@ import {randomUUID,createHash} from 'node:crypto';
 import {RequestBackoff,responseError} from './backoff.mjs';
 import {prepareImageAttachments,cleanLocalImageAttachments} from './image-attachments.mjs';
 import {IMAGE_BRIDGE_CAPABILITY} from '../lib/image-attachments.mjs';
-export const commandLifetime=command=>command.source==='vercel-spending'?7*86400000:3600000;
+import {isPipelineEditCommand,PIPELINE_EDIT_CAPABILITY} from '../lib/pipeline-edit-command.mjs';
+export const commandLifetime=command=>isPipelineEditCommand(command)?Infinity:command.source==='vercel-spending'?7*86400000:3600000;
 const run=promisify(execFile);
 export const MAX_RELAY_REPLY_BYTES=1024*1024;
 export const RELAY_REQUEST_TIMEOUT_MS=20000;
@@ -73,7 +74,7 @@ export class PromptRelay {
   // Race the complete response lifecycle, not just response headers. Some
   // transports/body readers can stall even after their signal was aborted.
   const operation=(async()=>{
-   const response=await fetch(url,{method,headers:{Authorization:`Bearer ${this.config.bridgeKey}`,'Content-Type':'application/json','X-Office-Capabilities':IMAGE_BRIDGE_CAPABILITY,...(conditional&&!recover&&this.queueETag?{'If-None-Match':this.queueETag}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
+   const response=await fetch(url,{method,headers:{Authorization:`Bearer ${this.config.bridgeKey}`,'Content-Type':'application/json','X-Office-Capabilities':IMAGE_BRIDGE_CAPABILITY,'X-Office-Pipeline-Edits':PIPELINE_EDIT_CAPABILITY,...(conditional&&!recover&&this.queueETag?{'If-None-Match':this.queueETag}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:controller.signal});
    if(conditional&&response.status===304)return {response,result:{unchanged:true}};
    if(!response.ok)throw await responseError(response,label);
    return {response,result:await response.json()};
@@ -92,6 +93,10 @@ export class PromptRelay {
  }
  async dispatch(command){
   const input=commandInput(command);if(this.entries[input.id])return;
+  // Authenticated queue GET is the lightweight online preflight. A recovered
+  // local pending command cannot wake Network after a failed cloud read, and
+  // waiting behind a long dispatch requires another fresh successful tick.
+  if(command.source==='pipeline-edit'&&(!isPipelineEditCommand(command)||!this.lastQueueSuccessAt||Date.now()-Date.parse(this.lastQueueSuccessAt)>20000))return;
   if(input.agentId==='manager'&&!this.config.agents.some(a=>a.id==='manager'&&a.threadId)){
    if(this.managerTask)return;
    this.entries[input.id]={...input,createdAt:command.createdAt,pickedUpAt:new Date().toISOString(),status:'planning',dirty:true};await this.save();
@@ -279,7 +284,10 @@ export class PromptRelay {
    if(response.retainedImageMessages)try{await cleanLocalImageAttachments(this.path,response.retainedImageMessages);}catch{console.error('Private image cleanup deferred; unrelated messages continue.');}
    this.queueBackoff.success();this.lastQueueSuccessAt=new Date().toISOString();
    if(!response.unchanged){
-    for(const command of response.messages||[])if(command.status==='pending')this.pending.set(command.id,command);
+    // A complete authenticated queue response is authoritative membership.
+    // In particular, an explicitly reviewed source edit must not survive in
+    // this local pending cache after the server closes its source attempt.
+    this.pending=new Map((response.messages||[]).filter(command=>command.status==='pending').map(command=>[command.id,command]));
     this.queueRevision=response.revision;
    }
    if(recovery)this.nextRecoveryAt=Date.now()+60000;

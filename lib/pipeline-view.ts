@@ -15,7 +15,7 @@ export const PIPELINE_STAGES=['Scheduled','Proposal','Negotiation','Quotation','
 export type PipelineStage=typeof PIPELINE_STAGES[number];
 const stageGroups:Record<string,PipelineStage>={
  scheduled:'Scheduled',discovery:'Scheduled','meeting scheduled':'Scheduled','discovery scheduled':'Scheduled',
- proposal:'Proposal','proposal review':'Proposal','proposal follow-up':'Proposal','proposal status to confirm':'Proposal','proposal review postponed':'Proposal',
+ proposal:'Proposal','proposal review':'Proposal','proposal preparation':'Proposal','proposal follow-up':'Proposal','proposal status to confirm':'Proposal','proposal review postponed':'Proposal',
  negotiation:'Negotiation','in negotiation':'Negotiation',
  quotation:'Quotation','quotation review':'Quotation','quotation sent':'Quotation','quotation accepted':'Quotation',
  invoice:'Invoice','invoice prepared':'Invoice','invoice issued':'Invoice',invoiced:'Invoice','payment pending':'Invoice','part paid':'Invoice',paid:'Invoice',

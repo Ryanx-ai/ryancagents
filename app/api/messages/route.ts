@@ -5,6 +5,8 @@ import {commandInput} from '../../../lib/game-state.mjs';
 import {officeCompletions,OFFICE_RETENTION} from '../../../lib/office-store.mjs';
 import {reviewWatermarks} from '../../../lib/completions.mjs';
 import {imageBridgeReady,attachmentDeliveryAllowed,ImageAttachmentError} from '../../../lib/image-attachments.mjs';
+import {pipelineEditDeliveryAllowed} from '../../../lib/pipeline-edit-command.mjs';
+import {pipelineEditViews} from '../../../lib/pipeline-edits.mjs';
 const headers={'Cache-Control':'private, no-store'};
 export const dynamic='force-dynamic';
 export async function GET(req:Request) {
@@ -15,15 +17,17 @@ export async function GET(req:Request) {
   if(result.notModified)return new NextResponse(null,{status:304,headers:responseHeaders});
   const state=result.state;const params=new URL(req.url).searchParams;
   const imageCapability=req.headers.get('x-office-capabilities');
+  const pipelineCapability=req.headers.get('x-office-pipeline-edits');
+  const deliverableEdit=(message:any)=>pipelineEditDeliveryAllowed(message,pipelineCapability)&&(message.source!=='pipeline-edit'||Boolean(state.pipelineEdits?.[message.id])&&!state.pipelineEdits[message.id].receipt);
   if(bridge&&params.get('queue')==='1'){
    const retainedImageMessages=state.messages.filter(m=>m.attachments?.length).map(m=>m.id);
    if(params.get('recover')!=='1'&&params.get('revision')===state.queueRevision)return NextResponse.json({revision:state.queueRevision,unchanged:true,retainedImageMessages},{headers:responseHeaders});
    // Queue membership and revision commit together. Recovery is this same known
    // object read, never a LIST scan, even after a lost response or bridge restart.
-   return NextResponse.json({revision:state.queueRevision,messages:state.messages.filter(m=>m.status==='pending'&&attachmentDeliveryAllowed(m,imageCapability)),retainedImageMessages},{headers:responseHeaders});
+   return NextResponse.json({revision:state.queueRevision,messages:state.messages.filter(m=>m.status==='pending'&&attachmentDeliveryAllowed(m,imageCapability)&&deliverableEdit(m)),retainedImageMessages},{headers:responseHeaders});
   }
   const messages=[...state.messages].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
-  return NextResponse.json({messages:bridge?messages.filter(m=>!['replied','failed','uncertain','expired'].includes(m.status)&&attachmentDeliveryAllowed(m,imageCapability)):messages,...(!bridge?{completions:officeCompletions(state),expired:state.expired||{},retention:OFFICE_RETENTION,completed:state.completed,reviewed:reviewWatermarks({},state.completed)}:{})},{headers:responseHeaders});
+  return NextResponse.json({messages:bridge?messages.filter(m=>!['replied','failed','uncertain','expired'].includes(m.status)&&attachmentDeliveryAllowed(m,imageCapability)&&deliverableEdit(m)):messages,...(!bridge?{pipelineEdits:pipelineEditViews(state),completions:officeCompletions(state),expired:state.expired||{},retention:OFFICE_RETENTION,completed:state.completed,reviewed:reviewWatermarks({},state.completed)}:{})},{headers:responseHeaders});
  }catch(error){return storageErrorResponse(error,'Messages unavailable. Retrying shortly.');}
 }
 export async function POST(req:Request) {
