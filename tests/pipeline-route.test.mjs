@@ -239,3 +239,10 @@ test('authenticated visibility PATCH hides, removes and restores one row without
  assert.equal((await PATCH(request({id:'test-pipeline-one',version:3,state:'visible'},'PATCH',viewer,{...headers,'content-length':'1025'}))).status,413);
  assert.equal(saved.writes,writes);
 });
+
+test('browser Pipeline saves are registered with the same basic bot check as the route',async()=>{
+ const source=await readFile(new URL('../instrumentation-client.ts',import.meta.url),'utf8');
+ const capture=source.replace("import { initBotId } from 'botid/client/core';",'let config; const initBotId=value=>{config=value;};')+'\nexport default config;';
+ const {default:config}=await import(moduleURL(capture));
+ assert.deepEqual(config.protect.filter(rule=>rule.path==='/api/board/pipeline'),[{path:'/api/board/pipeline',method:'PATCH',advancedOptions:{checkLevel:'basic'}}]);
+});
