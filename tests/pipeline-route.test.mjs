@@ -11,7 +11,14 @@ const iso=value=>new Date(value).toISOString();
 let harnessId=0;
 
 async function harness(){
- const server=moduleURL("export const bridgeAuthorized=r=>r.headers.get('authorization')==='Bearer bridge';");
+ const server=moduleURL(`
+  import {verifyViewerToken} from '${new URL('../lib/access.mjs',import.meta.url)}';
+  export const security={botCalls:0,blocked:false};
+  export const bridgeAuthorized=r=>r.headers.get('authorization')==='Bearer bridge';
+  export const authorized=r=>verifyViewerToken((r.headers.get('authorization')||'').replace(/^Bearer /,''),'viewer','personal');
+  export const sameOrigin=r=>r.headers.get('origin')===new URL(r.url).origin;
+  export async function botCheckResponse(){security.botCalls++;return security.blocked?Response.json({error:'Browser verification failed'},{status:403,headers:{'Cache-Control':'private, no-store'}}):null;}
+ `);
  const store=moduleURL(`
   // Isolated in-memory storage for harness ${++harnessId}; never opens private storage.
   import {newBoardState} from '${new URL('../lib/board.mjs',import.meta.url)}';
@@ -36,7 +43,7 @@ async function harness(){
   assert.ok(source.includes(`from '${from}'`),`Mocked dependency ${from} is present`);
   source=source.replace(`from '${from}'`,`from '${to}'`);
  }
- return {...await import(moduleURL(source)),...await import(store)};
+ return {...await import(moduleURL(source)),...await import(store),...await import(server)};
 }
 
 function request(payload,method='PUT',token='bridge',extraHeaders={}){
@@ -65,7 +72,7 @@ function snapshot(base=Date.now()-600000){
 
 test('Pipeline GET, PUT and POST deny anonymous and viewer tokens before storage or body reads',async()=>{
  const {GET,PUT,POST,PATCH,saved}=await harness();
- assert.equal(PATCH,undefined,'There is no browser financial mutation endpoint');
+ assert.equal(typeof PATCH,'function','Browser mutation is limited to presentation visibility');
  for(const token of [null,'wrong',createViewerToken('viewer','personal')]){
   for(const [method,handler] of [['GET',GET],['PUT',PUT],['POST',POST]]){
    const req=request(undefined,method,token);
@@ -196,4 +203,39 @@ test('Pipeline partial updates preserve missing rows and their original source t
  assert.equal(retry.status,200);
  assert.equal((await retry.json()).changed,false);
  assert.equal(saved.writes,2);
+});
+
+
+test('Pipeline visibility PATCH rejects anonymous, bridge, cross-origin and bot requests before mutation',async()=>{
+ const {PATCH,saved,security}=await harness(),payload={id:'test-pipeline-one',version:0,state:'hidden'},viewer=createViewerToken('viewer','personal');
+ const botCalls=security.botCalls;
+ for(const [token,origin] of [[null,'https://hq.example'],['wrong','https://hq.example'],['bridge','https://hq.example'],[viewer,'https://other.example'],[viewer,null]]){
+  const req=request(payload,'PATCH',token,origin?{origin}:{});Object.defineProperty(req,'body',{get(){throw Error('Unauthorized body was read');}});
+  assert.equal((await PATCH(req)).status,401);
+ }
+ assert.equal(security.botCalls,botCalls);assert.equal(saved.mutations,0);assert.equal(saved.reads,0);
+ security.blocked=true;const blocked=request(payload,'PATCH',viewer,{origin:'https://hq.example'});Object.defineProperty(blocked,'body',{get(){throw Error('Bot body was read');}});
+ assert.equal((await PATCH(blocked)).status,403);assert.equal(saved.mutations,0);
+ security.blocked=false;
+});
+
+test('authenticated visibility PATCH hides, removes and restores one row without changing its source; refresh retains choices',async()=>{
+ const {PATCH,PUT,GET,saved}=await harness(),viewer=createViewerToken('viewer','personal'),headers={origin:'https://hq.example'},initial=snapshot();
+ assert.equal((await PUT(request(initial))).status,200);
+ const original=structuredClone(saved.state.pipeline.snapshot),revision=saved.state.pipeline.revision;
+ const hidden=await PATCH(request({id:'test-pipeline-one',version:0,state:'hidden'},'PATCH',viewer,headers));
+ assert.equal(hidden.status,200);assert.equal(hidden.headers.get('cache-control'),'private, no-store');
+ assert.deepEqual((await hidden.json()).visibility.state,'hidden');
+ assert.equal((await PATCH(request({id:'test-pipeline-one',version:0,state:'removed'},'PATCH',viewer,headers))).status,409);
+ assert.equal((await PATCH(request({id:'test-pipeline-one',version:1,state:'removed'},'PATCH',viewer,headers))).status,200);
+ const view=(await (await GET(request(undefined,'GET'))).json()).pipeline;
+ assert.equal(view.visibility['test-pipeline-one'].state,'removed');assert.equal(view.records.length,1);assert.equal(view.revision,revision);assert.deepEqual(view.records,original.records);
+ const newer=snapshot(Date.parse(initial.generatedAt)+1000);assert.equal((await PUT(request(newer))).status,200);
+ assert.equal(saved.state.pipeline.visibility['test-pipeline-one'].state,'removed');
+ assert.equal((await PATCH(request({id:'test-pipeline-one',version:2,state:'visible'},'PATCH',viewer,headers))).status,200);
+ assert.equal(saved.state.pipeline.visibility['test-pipeline-one'].version,3);
+ const writes=saved.writes;
+ for(const [payload,expected] of [[{id:'test-pipeline-one',version:3,state:'pending'},400],[{id:'unknown-source',version:0,state:'hidden'},404],[{id:'test-pipeline-one',version:3,state:'visible',quote:{tcv:1}},400]])assert.equal((await PATCH(request(payload,'PATCH',viewer,headers))).status,expected);
+ assert.equal((await PATCH(request({id:'test-pipeline-one',version:3,state:'visible'},'PATCH',viewer,{...headers,'content-length':'1025'}))).status,413);
+ assert.equal(saved.writes,writes);
 });

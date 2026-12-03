@@ -7,3 +7,14 @@ test('unknown money stays unknown; known zero and currency uncertainty remain di
 test('dates use Singapore time while preserving unknowns and status distinctions',()=>{
  assert.equal(pipelineDate(null),'Not recorded');assert.equal(pipelineDate('2026-12-02T17:00:00Z'),'3 Dec 2026 · 01:00 SGT');assert.equal(pipelineDate('2026-12-07'),'7 Dec 2026');assert.match(pipelineChecked('2026-12-02T17:00:00Z'),/3 Dec.*01:00 SGT/);assert.equal(pipelineStatus('issued'),'Issued');assert.equal(pipelineStatus('paid'),'Paid');
 });
+
+import {PIPELINE_STAGES,pipelineStage,orderPipeline} from '../lib/pipeline-view.ts';
+test('pipeline sorts highest stage first without promoting a prepared invoice document',()=>{
+ const source=[{id:'proposal',company:'A company',stage:'Proposal review'},{id:'sp',company:'Singapore Polytechnic',stage:'Quotation review',invoice:{status:'unknown',reference:'VI96399'}},{id:'negotiation',company:'Z company',stage:'Negotiation'},{id:'early',company:'Early',stage:'Discovery'},{id:'hold',company:'A deferred company',stage:'Deferred'}];
+ assert.deepEqual(orderPipeline(source).map(r=>r.id),['sp','negotiation','proposal','early','hold']);assert.equal(source[0].id,'proposal');
+ assert.deepEqual(orderPipeline(PIPELINE_STAGES.map(stage=>({id:stage,company:stage,stage}))).map(r=>r.stage),['Handover','Invoice','Quotation','Negotiation','Proposal','Scheduled']);
+});
+test('stage grouping keeps unsupported and paused source statuses distinct',()=>{
+ assert.equal(pipelineStage('Proposal review'),'Proposal');assert.equal(pipelineStage('Discovery'),'Scheduled');assert.equal(pipelineStage('Internal draft paused'),'Other');assert.equal(pipelineStage('Not invoiced'),'Other');assert.equal(pipelineStage('Deferred'),'Other');
+ assert.deepEqual(orderPipeline([{id:'z',company:'Z',stage:'Negotiation'},{id:'a',company:'A',stage:'Negotiation'}]).map(r=>r.id),['a','z']);
+});

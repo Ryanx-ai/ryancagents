@@ -96,10 +96,26 @@ node scripts/publish-pipeline.mjs --error-input '/absolute/private/pipeline-fail
 node scripts/publish-pipeline.mjs --error-input '/absolute/private/pipeline-failure.json'
 ```
 
-No arbitrary shell path or browser mutation endpoint is exposed. GET/PUT/POST on the publisher route require the bridge credential; authenticated viewers receive the projection through `/api/board`. There are no viewer financial-write methods. All responses are private/no-store.
+No arbitrary shell path or browser mutation endpoint is exposed. GET/PUT/POST on the publisher route require the bridge credential; authenticated viewers receive the projection through `/api/board`. There are no viewer financial-write methods. Viewer PATCH is limited to HQ visibility preferences as described below. All responses are private/no-store.
 
 Successful receipts are retained at ignored `.local/pipeline-sync/readback.json` and `last-publication.json` (directory0700, files0600). The public result includes revision, count, actual source check and status, not customer fields. Failure preserves recoverable source artifacts and the last good board. If the network response is ambiguous, retry the same snapshot or read back before claiming publication; never send or execute customer work as a retry side effect.
+
+## HQ-only hide, delete and restore
+
+The authenticated browser can `PATCH /api/board/pipeline` with `{id, version, state}`, where state is `visible`, `hidden` or `removed`. `version` is the current `pipeline.visibility[id].version`, or zero when no preference exists. The endpoint requires an authenticated viewer, matching origin and the existing bot check. A bridge publisher token alone cannot change visibility. The response is `{ok:true, changed, id, visibility:{state, version, updatedAt}}`; a no-op on an untouched visible account returns version0 and updatedAt null.
+
+Hide excludes an account from the usual grid; Delete removes it from the HQ list with a recoverable removed state. Restore sets it visible again. These actions never change source records, customer documents, shared sheets, financial states, schedules or emails. A stale expected version returns409 rather than overwriting another device’s newer choice; failed requests must not appear saved. Unknown or no-longer-published account IDs return404.
+
+Visibility preferences are stored separately from the source snapshot and its fingerprint. Partial checks, complete checks, error reporting and idempotent publication retain all flags. Even if a complete source check omits an account, its preference remains so the same stable ID cannot silently reappear after a later refresh. An omitted account cannot be restored until it exists again in the published source. The private view/readback always includes authoritative source records plus the visibility map; source publishers must not filter away hidden or removed accounts.
+
+The retained map is bounded to1,000 stable IDs with per-row versions and timestamps. At capacity, a new preference fails without evicting previous choices. Corrupt preferences fail closed. Browser filters are presentation only and do not infer financial progress from a prepared invoice or proposal document.
 
 ## Verification
 
 Synthetic tests cover null versus zero, financial-state separation, strict timestamps/bounds/links, complete/partial behavior, failure retention, rollback prevention, idempotent publication, board CAS coexistence, anonymous/viewer rejection and publisher dry-run without credentials. The production owner must verify the deployed revision and source publication readback before announcing live data. No test sends mail, writes customer sources or executes a financial transaction.
+
+## Grid order and filters
+
+HQ orders stages highest first: Handover → Invoice → Quotation → Negotiation → Proposal → Scheduled. The source `stage` stays visible verbatim. Known review/follow-up stage variants are grouped under their matching stage; discovery is grouped with the early Scheduled stage. Deferred, internally paused and unmapped stages stay separate under Other / paused, after the six ordered groups. Sorting never advances an account merely because an invoice PDF, amount or payment field exists. Source owners should prefer these six concise lifecycle names when supported by evidence, while retaining holds and uncertainty.
+
+Column headers filter stage, proposal/quotation status, invoice status and next-action owner, combined with the search. Visible / Hidden / Deleted views include restore controls. Filters only change the current view; visibility changes persist privately across devices.

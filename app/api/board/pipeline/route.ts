@@ -1,8 +1,8 @@
 import {NextResponse} from 'next/server';
-import {bridgeAuthorized} from '../../../../lib/server';
+import {bridgeAuthorized,authorized,sameOrigin,botCheckResponse} from '../../../../lib/server';
 import {storageErrorResponse} from '../../../../lib/storage';
 import {mutateBoardState,readBoardConditional} from '../../../../lib/board-storage';
-import {PIPELINE_BYTES,validatePipelineSnapshot,validatePipelineFailure,ingestPipeline,reportPipelineFailure,pipelineView} from '../../../../lib/pipeline.mjs';
+import {PIPELINE_BYTES,validatePipelineSnapshot,validatePipelineFailure,ingestPipeline,reportPipelineFailure,pipelineView,validatePipelineVisibility,updatePipelineVisibility} from '../../../../lib/pipeline.mjs';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -28,4 +28,11 @@ export async function POST(req:Request){
  if(!bridgeAuthorized(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
  let input;try{input=validatePipelineFailure(await body(req,2048));}catch(error){return inputError(error);}
  try{return NextResponse.json(await mutateBoardState(state=>reportPipelineFailure(state,input)),{headers});}catch(error){return storageErrorResponse(error,'Pipeline refresh failure could not be recorded; existing records were kept.');}
+}
+
+export async function PATCH(req:Request){
+ if(!authorized(req)||!sameOrigin(req))return NextResponse.json({error:'Unauthorized'},{status:401,headers});
+ const denied=await botCheckResponse();if(denied)return denied;
+ let input;try{input=validatePipelineVisibility(await body(req,1024));}catch(error){return inputError(error);}
+ try{return NextResponse.json(await mutateBoardState(state=>updatePipelineVisibility(state,input)),{headers});}catch(error){return storageErrorResponse(error,'Pipeline visibility could not be saved. Refresh before retrying.');}
 }

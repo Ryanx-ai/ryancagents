@@ -1,4 +1,5 @@
 'use client';
+import type {PipelineVisibilityChange} from '../lib/pipeline.mjs';
 import type {OpportunityTagInput,OpportunityEditInput} from '../lib/board-opportunities.mjs';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {createVisiblePoller,pollRetryDelay,pollRetryAfter,type VisiblePoller,type PollResult} from '../lib/polling.mjs';
@@ -91,5 +92,20 @@ export function useBlackboard(session:string|null,day:string,request:Request,ope
    setData(current=>current?{...current,opportunities:body.opportunities}:current);
   }finally{if(active.current===session){busy.current.delete(input.id);setBusyIds(new Set(busy.current));}}
  }
- return {data,loading,error,busyIds,refresh,tag,editOpportunity,create:(input:BoardNoteDraft)=>mutate('POST',input),update:(input:BoardUpdate)=>mutate('PATCH',input)};
+ async function pipelineVisibility(input:PipelineVisibilityChange){
+  if(!session||active.current!==session)throw new Error('Unlock the office first.');
+  const busyId='pipeline:'+input.id;
+  if(busy.current.has(busyId))throw new Error('This pipeline row is still saving.');
+  busy.current.add(busyId);setBusyIds(new Set(busy.current));sequence.current++;setLoading(false);
+  try{
+   const response=await request('/api/board/pipeline',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)}),body=await response.json();
+   if(active.current!==session)throw new Error('The office was locked.');
+   if(!response.ok){etag.current='';throw new Error(body.error||'The pipeline change could not be saved. Refresh and retry.');}
+   if(body.ok!==true||body.id!==input.id||body.visibility?.state!==input.state||!Number.isSafeInteger(body.visibility?.version))throw new Error('Save receipt unavailable. Refresh before retrying.');
+   etag.current='';if(activeDay.current!==day){void refreshCurrent.current();return;}
+   sequence.current++;setLoading(false);setError(null);
+   setData(current=>current?.pipeline?{...current,pipeline:{...current.pipeline,visibility:{...current.pipeline.visibility,[input.id]:body.visibility}}}:current);
+  }finally{if(active.current===session){busy.current.delete(busyId);setBusyIds(new Set(busy.current));}}
+ }
+ return {data,loading,error,busyIds,refresh,tag,editOpportunity,pipelineVisibility,create:(input:BoardNoteDraft)=>mutate('POST',input),update:(input:BoardUpdate)=>mutate('PATCH',input)};
 }

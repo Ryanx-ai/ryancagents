@@ -6,7 +6,7 @@ import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {newBoardState,checkedBoardState,boardView,atomicBoardUpdate,createBoardNote} from '../lib/board.mjs';
-import {validatePipelineSnapshot,validatePipelineFailure,ingestPipeline,reportPipelineFailure,pipelineView,checkedPipeline,PIPELINE_RECORDS} from '../lib/pipeline.mjs';
+import {validatePipelineSnapshot,validatePipelineFailure,ingestPipeline,reportPipelineFailure,pipelineView,checkedPipeline,PIPELINE_RECORDS,validatePipelineVisibility,updatePipelineVisibility,PIPELINE_VISIBILITY_LIMIT} from '../lib/pipeline.mjs';
 
 const base=Date.parse('2026-12-01T01:00:00Z'),iso=t=>new Date(t).toISOString();
 const row=(id='source-quotation-a',time=base)=>({id,company:'Example company',contact:'Example contact',email:null,stage:'Quotation review',quote:{status:'review',reference:'QUO-DEMO',sentAt:null,followUpAt:null,tcv:5000,customerPayable:2500,currency:'SGD'},invoice:{status:'unknown',reference:null,dueAt:null,outstanding:null,currency:null},nextAction:{text:'Review the quotation',owner:'Ryan',dueAt:null},details:'Synthetic source record only.',sourceCheckedAt:iso(time),sources:[{kind:'file',label:'Example quotation',ref:'/private/synthetic/quotation.pdf',url:null,checkedAt:iso(time)}]});
@@ -82,4 +82,64 @@ test('publisher dry-run validates a private snapshot without bridge configuratio
  const directory=await mkdtemp(path.join(tmpdir(),'hq-pipeline-test-'));
  try{const file=path.join(directory,'snapshot.json');await writeFile(file,JSON.stringify(snapshot()));const {stdout}=await promisify(execFile)(process.execPath,['scripts/publish-pipeline.mjs','--input',file,'--dry-run'],{cwd:new URL('../',import.meta.url),env:{...process.env,OFFICE_BRIDGE_CONFIG:path.join(directory,'missing.json')}});const result=JSON.parse(stdout);assert.equal(result.valid,true);assert.equal(result.writes,false);assert.equal(result.records,1);}
  finally{await rm(directory,{recursive:true,force:true});}
+});
+
+
+test('HQ visibility is versioned and recoverable without editing financial or source facts',()=>{
+ const state=newBoardState();ingestPipeline(state,snapshot(),base);const source=structuredClone(state.pipeline.snapshot),revision=state.pipeline.revision;
+ assert.deepEqual(pipelineView(state.pipeline).visibility,{},'old storage defaults to visible');
+ const first=updatePipelineVisibility(state,{id:'source-quotation-a',version:0,state:'hidden'},base+1000).value;
+ assert.equal(first.visibility.state,'hidden');assert.equal(first.visibility.version,1);
+ assert.throws(()=>updatePipelineVisibility(state,{id:'source-quotation-a',version:0,state:'removed'},base+2000),e=>e.status===409);
+ assert.equal(updatePipelineVisibility(state,{id:'source-quotation-a',version:1,state:'hidden'},base+2000).changed,false);
+ updatePipelineVisibility(state,{id:'source-quotation-a',version:1,state:'removed'},base+2000);
+ updatePipelineVisibility(state,{id:'source-quotation-a',version:2,state:'visible'},base+3000);
+ assert.equal(state.pipeline.visibility['source-quotation-a'].version,3);assert.equal(state.pipeline.visibility['source-quotation-a'].state,'visible');
+ assert.deepEqual(state.pipeline.snapshot,source);assert.equal(state.pipeline.revision,revision);checkedBoardState(state);
+ assert.throws(()=>updatePipelineVisibility(state,{id:'missing-source',version:0,state:'hidden'},base+4000),e=>e.status===404);
+ for(const input of [{id:'source-quotation-a',version:-1,state:'hidden'},{id:'source-quotation-a',version:0,state:'pending'},{id:'source-quotation-a',version:0,state:'hidden',tcv:0},{id:'source-quotation-a',version:0.5,state:'removed'}])assert.throws(()=>validatePipelineVisibility(input));
+});
+
+test('source refresh, omission, return and failure never erase user visibility tombstones',()=>{
+ const state=newBoardState();ingestPipeline(state,snapshot([row('source-a'),row('source-b')]),base);
+ updatePipelineVisibility(state,{id:'source-a',version:0,state:'removed'},base+100);
+ updatePipelineVisibility(state,{id:'source-b',version:0,state:'hidden'},base+200);
+ const flags=structuredClone(state.pipeline.visibility);
+ ingestPipeline(state,{...snapshot([row('source-b',base+1000)],base+1000),sourceStatus:'partial',limitations:['Only one source checked']},base+1000);
+ assert.deepEqual(state.pipeline.visibility,flags);assert.equal(state.pipeline.snapshot.records.length,2);
+ ingestPipeline(state,snapshot([row('source-b',base+2000)],base+2000),base+2000);
+ assert.deepEqual(state.pipeline.visibility,flags);assert.equal(state.pipeline.snapshot.records.length,1);
+ assert.throws(()=>updatePipelineVisibility(state,{id:'source-a',version:1,state:'visible'},base+2100),e=>e.status===404);
+ ingestPipeline(state,snapshot([row('source-a',base+3000),row('source-b',base+3000)],base+3000),base+3000);
+ assert.deepEqual(pipelineView(state.pipeline).visibility,flags);assert.equal(state.pipeline.snapshot.records.length,2);
+ reportPipelineFailure(state,{attemptedAt:iso(base+4000),error:'Unavailable'},base+4000);assert.deepEqual(state.pipeline.visibility,flags);
+});
+
+test('visibility and source publication survive board CAS races while stale competing edits fail',async()=>{
+ let value=newBoardState(),version=0;ingestPipeline(value,snapshot(),base);
+ const adapter={read:async()=>({value:structuredClone(value),etag:String(version)}),write:async(next,etag)=>{if(etag!==String(version))throw Object.assign(Error('Conflict'),{conflict:true});value=structuredClone(next);version++;},isConflict:e=>e.conflict};
+ await Promise.all([
+  atomicBoardUpdate(adapter,s=>updatePipelineVisibility(s,{id:'source-quotation-a',version:0,state:'hidden'},base+2000),{sleep:async()=>{}}),
+  atomicBoardUpdate(adapter,s=>ingestPipeline(s,snapshot([row('source-quotation-a',base+1000)],base+1000),base+1000),{sleep:async()=>{}}),
+ ]);
+ assert.equal(value.pipeline.visibility['source-quotation-a'].state,'hidden');assert.equal(value.pipeline.snapshot.sourceCheckedAt,iso(base+1000));checkedBoardState(value);
+ const attempts=await Promise.allSettled(['visible','removed'].map(state=>atomicBoardUpdate(adapter,s=>updatePipelineVisibility(s,{id:'source-quotation-a',version:1,state},base+3000),{sleep:async()=>{}})));
+ assert.equal(attempts.filter(a=>a.status==='fulfilled').length,1);assert.equal(attempts.filter(a=>a.status==='rejected'&&a.reason.status===409).length,1);
+});
+
+test('corrupt or over-limit visibility is retained and rejected instead of reset',()=>{
+ const state=newBoardState();ingestPipeline(state,snapshot(),base);
+ state.pipeline.visibility={'source-quotation-a':{state:'pending',version:1,updatedAt:iso(base)}};assert.throws(()=>checkedPipeline(state.pipeline),e=>e.status===503);
+ state.pipeline.visibility=Object.fromEntries(Array.from({length:PIPELINE_VISIBILITY_LIMIT},(_,i)=>['former-source-'+i,{state:'removed',version:1,updatedAt:iso(base)}]));
+ checkedPipeline(state.pipeline);assert.throws(()=>updatePipelineVisibility(state,{id:'source-quotation-a',version:0,state:'hidden'},base),e=>e.status===409);
+ assert.equal(Object.keys(state.pipeline.visibility).length,PIPELINE_VISIBILITY_LIMIT);
+ state.pipeline.visibility.extra={state:'hidden',version:1,updatedAt:iso(base)};assert.throws(()=>checkedPipeline(state.pipeline),e=>e.status===503);
+});
+
+
+test('visibility lookups cannot confuse a source ID with inherited object properties',()=>{
+ const state=newBoardState();ingestPipeline(state,snapshot([row('constructor')]),base);
+ updatePipelineVisibility(state,{id:'constructor',version:0,state:'hidden'},base+1000);
+ assert.equal(Object.hasOwn(state.pipeline.visibility,'constructor'),true);assert.equal(state.pipeline.visibility.constructor.state,'hidden');assert.equal(state.pipeline.visibility.constructor.version,1);checkedPipeline(state.pipeline);
+ assert.throws(()=>validatePipelineVisibility({id:'__proto__',version:0,state:'hidden'}));
 });
