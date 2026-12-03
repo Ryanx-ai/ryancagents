@@ -18,3 +18,12 @@ test('stage grouping keeps unsupported and paused source statuses distinct',()=>
  assert.equal(pipelineStage('Proposal review'),'Proposal');assert.equal(pipelineStage('Discovery'),'Scheduled');assert.equal(pipelineStage('Internal draft paused'),'Other');assert.equal(pipelineStage('Not invoiced'),'Other');assert.equal(pipelineStage('Deferred'),'Other');
  assert.deepEqual(orderPipeline([{id:'z',company:'Z',stage:'Negotiation'},{id:'a',company:'A',stage:'Negotiation'}]).map(r=>r.id),['a','z']);
 });
+
+test('queued stage changes re-sort without mutating source facts; verified updates re-sort normally',()=>{
+ const records=[{id:'a',company:'Alpha',stage:'Scheduled'},{id:'b',company:'Beta',stage:'Quotation'}];
+ assert.deepEqual(orderPipeline(records).map(r=>r.id),['b','a']);
+ assert.deepEqual(orderPipeline(records,new Map([['a','Handover']])).map(r=>r.id),['a','b']);
+ assert.equal(records[0].stage,'Scheduled');
+ assert.deepEqual(orderPipeline(records.map(r=>r.id==='a'?{...r,stage:'Handover'}:r)).map(r=>r.id),['a','b']);
+ assert.deepEqual(orderPipeline(records,new Map([['a','Proposal']])).map(r=>r.id),['b','a']);
+});

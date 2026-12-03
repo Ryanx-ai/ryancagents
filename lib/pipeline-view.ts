@@ -23,4 +23,4 @@ const stageGroups:Record<string,PipelineStage>={
 };
 export function pipelineStage(stage:string):PipelineStage|'Other'{return stageGroups[stage.trim().toLowerCase()]||'Other';}
 export function pipelineStageRank(stage:string){return PIPELINE_STAGES.indexOf(pipelineStage(stage) as PipelineStage);}
-export function orderPipeline<T extends {id:string;company:string;stage:string}>(records:readonly T[]):T[]{return [...records].sort((a,b)=>pipelineStageRank(b.stage)-pipelineStageRank(a.stage)||a.company.localeCompare(b.company,'en')||a.id.localeCompare(b.id));}
+export function orderPipeline<T extends {id:string;company:string;stage:string}>(records:readonly T[],requestedStages:ReadonlyMap<string,string>=new Map()):T[]{return [...records].sort((a,b)=>pipelineStageRank(requestedStages.get(b.id)||b.stage)-pipelineStageRank(requestedStages.get(a.id)||a.stage)||a.company.localeCompare(b.company,'en')||a.id.localeCompare(b.id));}

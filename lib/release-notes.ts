@@ -4,6 +4,7 @@ export const releaseNotes={
  date:'2026-12-03',
  dateLabel:'3 December 2026',
  items:[
+  {title:'Compact agent headers',text:'Collapse the extra header controls in any agent chat. Pipeline Chat and Tracker share your saved preference, including the queue. Pending changes are marked on account rows and re-sort into their requested stage; confirmed source facts remain visible until verification.'},
   {title:'Edit your pipeline',text:'Change a stage or add a company from Pipeline Ryan’s tracker. Network updates the Contact Map and verifies the result before HQ marks it applied. Requests wait for your connected Mac; the shared Sales Pipeline stays unchanged. Sort, filter, hide and restore accounts in HQ.'},
   {title:'Refresh without signing in again',text:'Use Refresh HQ in the dock or Settings to reload saved live data while keeping your sign-in, chat and drafts. A normal browser reload still locks the office. This does not load a new site version.'},
   {title:'Pipeline Ryan',text:'Your existing Proposal agent now covers the commercial pipeline as well. Open Chat or Pipeline tracker for a source-backed account grid: proposals, quotations, invoices and next actions, with unknown amounts and source check times made explicit. Chat history and Proposal Studio stay available.'},

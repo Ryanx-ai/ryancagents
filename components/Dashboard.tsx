@@ -2,7 +2,7 @@
 import useMotionPreference from './useMotionPreference';
 import {memo,useEffect,useState,useCallback,useRef,useMemo} from 'react';
 import dynamic from 'next/dynamic';
-import {Activity,GitBranch,SlidersHorizontal,Sun,Moon,Pause,Play,LockKeyhole,X,Send,ArrowUpRight,BarChart3,Radio,Maximize,Minimize,Gamepad2,RefreshCw,Search,LogOut,Info,ClipboardList,Bell,ChevronDown,PanelLeftClose,PanelLeftOpen,Check,TriangleAlert} from 'lucide-react';
+import {Activity,GitBranch,SlidersHorizontal,Sun,Moon,Pause,Play,LockKeyhole,X,Send,ArrowUpRight,BarChart3,Radio,Maximize,Minimize,Gamepad2,RefreshCw,Search,LogOut,Info,ClipboardList,Bell,ChevronDown,PanelLeftClose,PanelLeftOpen,Check,TriangleAlert,ChevronUp} from 'lucide-react';
 import Office,{Ryan} from './Office';
 import OfficeClock from './OfficeClock';
 import OfficeBoard,{type BoardTab} from './OfficeBoard';
@@ -16,6 +16,8 @@ import CharacterCard from './CharacterCard';
 import {WardrobeProvider} from './WardrobeProvider';
 import {useBlackboard} from './useBlackboard';
 import profileStyles from './DashboardProfiles.module.css';
+import headerStyles from './AgentHeader.module.css';
+import {agentHeaderKey,parseAgentHeaderPreference,readAgentHeaderPreference,saveAgentHeaderPreference} from '../lib/agent-header-preferences.mjs';
 import ChatHistory from './ChatHistory';
 import ManagerResources from './ManagerResources';
 import AgentDock from './AgentDock';
@@ -99,6 +101,28 @@ function OfficeDashboard(){
  const [connection,setConnection]=useState('locked');
  const [serviceError,setServiceError]=useState('');
  const [selected,setSelected]=useState<AgentId|null>(null);
+ const [headerPreferences,setHeaderPreferences]=useState<Partial<Record<AgentId,boolean>>>({});
+ const [headerErrors,setHeaderErrors]=useState<Partial<Record<AgentId,string>>>({});
+ const headerCollapsed=!!selected&&headerPreferences[selected]===true;
+ useEffect(()=>{
+  for(const agent of agents){
+   try{const collapsed=readAgentHeaderPreference(localStorage,agent.id);setHeaderPreferences(current=>({...current,[agent.id]:collapsed}));}
+   catch{setHeaderErrors(current=>({...current,[agent.id]:'Header preferences are unavailable on this device. Changes apply to this page only.'}));}
+  }
+  const changed=(event:StorageEvent)=>{
+   const agent=agents.find(agent=>agentHeaderKey(agent.id)===event.key);
+   if(!agent)return;
+   try{const collapsed=parseAgentHeaderPreference(event.newValue);setHeaderPreferences(current=>({...current,[agent.id]:collapsed}));setHeaderErrors(current=>({...current,[agent.id]:''}));}
+   catch{setHeaderErrors(current=>({...current,[agent.id]:'The saved header preference could not be read. It has been preserved.'}));}
+  };
+  window.addEventListener('storage',changed);return()=>window.removeEventListener('storage',changed);
+ },[]);
+ function toggleHeader(agentId:AgentId){
+  const next=headerPreferences[agentId]!==true;setHeaderPreferences(current=>({...current,[agentId]:next}));
+  try{saveAgentHeaderPreference(localStorage,agentId,next);setHeaderErrors(current=>({...current,[agentId]:''}));}
+  catch{setHeaderErrors(current=>({...current,[agentId]:'Header changes apply to this page only; the saved preference was preserved.'}));}
+ }
+
  const [pipelineTab,setPipelineTab]=useState<'chat'|'tracker'>('chat');
  const [chatBoardOpen,setChatBoardOpen]=useState(false);
  useEffect(()=>setChatBoardOpen(false),[selected]);
@@ -205,6 +229,16 @@ function OfficeDashboard(){
  const studioEpoch=authEpoch.current;
  const studioAuthorized=()=>!!tokenRef.current&&tokenRef.current===sessionToken&&authEpoch.current===studioEpoch&&!demo;
  const board=useBlackboard(demo?null:sessionToken,boardDay,request,boardOpen||selected==='proposal'&&pipelineTab==='tracker');
+ const priorPipelineStates=useRef<{epoch:number;states:Map<string,PipelineEditView['status']>}>({epoch:-1,states:new Map()});
+ useEffect(()=>{
+  const prior=priorPipelineStates.current;
+  if(!sessionToken||demo){priorPipelineStates.current={epoch:authEpoch.current,states:new Map()};return;}
+  const sameSession=prior.epoch===authEpoch.current;
+  const newlyApplied=sameSession&&pipelineEdits.some(edit=>edit.status==='applied'&&prior.states.has(edit.requestId)&&prior.states.get(edit.requestId)!=='applied');
+  priorPipelineStates.current={epoch:authEpoch.current,states:new Map(pipelineEdits.map(edit=>[edit.requestId,edit.status]))};
+  // One wake per received batch; the existing single-flight poller handles it.
+  if(newlyApplied)void board.refresh();
+ },[pipelineEdits,sessionToken,demo,board.refresh]);
  const openBoardAt=useCallback((tab:BoardTab='calendar',noteId?:string)=>{setSelected(null);setPanel(null);setBoardEntry({tab,noteId});setBoardOpen(true);void board.refresh();},[board.refresh]);
  const openBoard=useCallback(()=>openBoardAt('calendar'),[openBoardAt]);
  const readPolicy=useRef({lowPower:lowPower.enabled,chatOpen:!!selected});
@@ -380,17 +414,26 @@ function OfficeDashboard(){
   <div className={`hud-bottom ${profileStyles.loadout}`}><MemoAgentDock states={states} reviewed={reviews} online={online} selected={selected} pendingCounts={pendingCounts} onSelect={choose} onCreate={openCreator} disabled={unlock}/><div className="hud-dock"><Button label="Activity" active={panel==='activity'} badge={activityCount} onClick={()=>openPanel('activity')}><Activity size={19}/></Button><Button label="Workflows" active={panel==='workflow'} onClick={()=>openPanel('workflow')}><GitBranch size={19}/></Button><Button label="Stats" badge={toReview} active={panel==='stats'} onClick={()=>openPanel('stats')}><BarChart3 size={19}/></Button><Button label="Blackboard" badge={board.error||board.data&&['stale','error','waiting'].includes(board.data.calendar.status)?'!':undefined} active={boardOpen} onClick={openBoard}><ClipboardList size={19}/></Button><span className="dock-divider"/><Button label={motion.enabled?'Pause animations':'Resume animations'} active={!motion.enabled} onClick={()=>motion.setEnabled(!motion.enabled)}>{!motion.enabled?<Play size={17}/>:<Pause size={17}/>}</Button><button type="button" data-hq-refresh className="hud-button" aria-label="Refresh HQ" title={demo?"Switch off Demo to refresh HQ.":refreshLabel} aria-busy={hqRefresh.busy} disabled={refreshBlocked||hqRefresh.busy} onClick={refreshHq}>{hqRefresh.busy?<RefreshCw className="spin" size={17}/>:hqRefresh.result==='success'?<Check size={17}/>:hqRefresh.result==='error'?<TriangleAlert size={17}/>:<RefreshCw size={17}/>}</button><Button label="Settings" active={panel==='settings'} onClick={()=>openPanel('settings')}><SlidersHorizontal size={19}/></Button></div></div>
   {!unlock&&!demo&&reminders.due.length>0&&!selected&&!panel&&!boardOpen&&!profile&&!wardrobe&&!creatingAgent&&<button type="button" className="jenn-due-notice" onClick={()=>{choose('jenn');setRemindersOpen(true);}}><Bell size={15}/><span>Jenn · {reminders.due.length} {reminders.due.length===1?'reminder':'reminders'} due<small>{reminders.due[0].prompt}</small></span></button>}
   {chosen&&state&&<section ref={chatRef} className={`floating-panel chat-panel ${chosen.id==='proposal'&&pipelineTab==='tracker'?'pipeline-chat-panel':''}`} role="dialog" aria-label={`Chat with ${chosen.name}`}>
-   <header className="panel-header"><div className="chat-avatar" style={{'--agent-color':chosen.color} as React.CSSProperties}><Ryan size={54} still agentId={chosen.id}/></div><div><div className={profileStyles.nameRow}><h2>{chosen.name}</h2><button type="button" className={profileStyles.infoButton} onClick={()=>setProfile(chosen.id)} aria-label={`View ${chosen.name} profile`} title="Character profile" aria-haspopup="dialog"><Info size={15} aria-hidden="true"/></button></div><span className={`compact-status ${mode}`}>{!online||mode==='offline'?'Offline':(mode==='review'||mode==='idle'&&!!pendingCounts[chosen.id])?'Ready for review':mode==='attention'?'Needs attention':mode==='working'?'Working':'Idle'}</span></div>{chosen.thread&&<a className="hud-button" href={`codex://threads/${chosen.thread}`} aria-label="Open original Codex chat" title="Open in Codex"><ArrowUpRight size={17}/></a>}<button className="hud-button" onClick={()=>setSelected(null)} aria-label="Close chat"><X size={18}/></button></header>
+   <header className={`panel-header ${headerStyles.header} ${headerCollapsed?headerStyles.compact:''}`}>
+    {!headerCollapsed&&<div className="chat-avatar" style={{'--agent-color':chosen.color} as React.CSSProperties}><Ryan size={54} still agentId={chosen.id}/></div>}
+    <div className={headerStyles.title}><div className={profileStyles.nameRow}><h2>{chosen.name}</h2>{!headerCollapsed&&<button type="button" className={profileStyles.infoButton} onClick={()=>setProfile(chosen.id)} aria-label={`View ${chosen.name} profile`} title="Character profile" aria-haspopup="dialog"><Info size={15} aria-hidden="true"/></button>}</div>{!headerCollapsed&&<span className={`compact-status ${mode}`}>{!online||mode==='offline'?'Offline':(mode==='review'||mode==='idle'&&!!pendingCounts[chosen.id])?'Ready for review':mode==='attention'?'Needs attention':mode==='working'?'Working':'Idle'}</span>}</div>
+    {!headerCollapsed&&chosen.thread&&<a className="hud-button" href={`codex://threads/${chosen.thread}`} aria-label="Open original Codex chat" title="Open in Codex"><ArrowUpRight size={17}/></a>}
+    <button type="button" className="hud-button" onClick={()=>toggleHeader(chosen.id)} aria-label={`${headerCollapsed?'Expand':'Collapse'} ${chosen.name} header`} aria-expanded={!headerCollapsed} aria-controls={`agent-header-extras-${chosen.id}`} title={headerCollapsed?'Expand header':'Collapse header'}>{headerCollapsed?<ChevronDown size={17}/>:<ChevronUp size={17}/>}</button>
+    <button type="button" className="hud-button" onClick={()=>setSelected(null)} aria-label="Close chat"><X size={18}/></button>
+   </header>
+   {headerErrors[chosen.id]&&<p className={headerStyles.preferenceError} role="status">{headerErrors[chosen.id]}</p>}
    {chosen.id==='proposal'&&<div className="pipeline-tabs" role="tablist" aria-label="Pipeline Ryan views" onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const next=event.key==='Home'?'chat':event.key==='End'?'tracker':pipelineTab==='chat'?'tracker':'chat';setPipelineTab(next);event.currentTarget.querySelector<HTMLButtonElement>(`[data-pipeline-tab="${next}"]`)?.focus();}}><button type="button" id="pipeline-chat-tab" role="tab" data-pipeline-tab="chat" tabIndex={pipelineTab==='chat'?0:-1} aria-selected={pipelineTab==='chat'} aria-controls="pipeline-chat-panel" onClick={()=>setPipelineTab('chat')}>Chat</button><button type="button" id="pipeline-tracker-tab" role="tab" data-pipeline-tab="tracker" tabIndex={pipelineTab==='tracker'?0:-1} aria-selected={pipelineTab==='tracker'} aria-controls="pipeline-tracker-panel" onClick={()=>setPipelineTab('tracker')}>Pipeline tracker</button></div>}
    <div id={chosen.id==='proposal'?'pipeline-chat-panel':undefined} role={chosen.id==='proposal'?'tabpanel':undefined} aria-labelledby={chosen.id==='proposal'?'pipeline-chat-tab':undefined} style={{display:chosen.id==='proposal'&&pipelineTab==='tracker'?'none':'contents'}}>
+   <div id={`agent-header-extras-${chosen.id}`} hidden={headerCollapsed} style={{display:headerCollapsed?'none':'contents'}}>
    {chosen.id==='manager'&&<ManagerResources request={studioRequest} disabled={demo||unlock} isAuthorized={studioAuthorized}/>}
    {chosen.id==='proposal'&&<StudioLaunchControl request={studioRequest} disabled={demo||unlock} isAuthorized={studioAuthorized}/>}
    {chosen.id==='jenn'&&<div className="jenn-reminder-drawer"><button type="button" className="jenn-reminder-toggle" aria-expanded={remindersOpen} onClick={()=>setRemindersOpen(value=>!value)}><Bell size={15}/><span>Reminders{reminders.due.length?` · ${reminders.due.length} due`:''}</span><ChevronDown size={14}/></button>{remindersOpen&&<div className="jenn-reminder-content"><JennReminders reminders={reminders}/></div>}</div>}
+   </div>
    <ChatHistory visible={chosen.id!=='proposal'||pipelineTab==='chat'} request={request} key={`${demo?'demo':'live'}-${chosen.id}`} agent={chosen} state={state} states={states} messages={visibleMessages} history={visibleHistory} completions={reviewRows} expired={visibleExpired} pending={reviewing} loading={!demo&&!historyLoaded} error={demo?'':historyError||(!reviewsLoaded?serviceError:'')} reviewReady={demo||reviewsLoaded} online={online} focusId={chatTarget} bulkState={bulkReviews[`${bulkPrefix}:archive:${chosen.id}`]} onDone={review} onArchiveDone={reviewArchive} onRetry={retryHistory}/>
    {error&&<p className="inline-error" role="alert">{error}</p>}
    <form className={`prompt-composer ${imageDrag?'image-drag':''}`} method="post" onSubmit={send} onDragOver={event=>{if(chosen.id==='designer'&&event.dataTransfer.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect=sending||demo?'none':'copy';setImageDrag(!sending&&!demo);}}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node))setImageDrag(false);}} onDrop={event=>{if(chosen.id==='designer'&&event.dataTransfer.files.length){event.preventDefault();setImageDrag(false);if(!sending&&!demo)void imageDraft.add(Array.from(event.dataTransfer.files));}}} onPaste={event=>{if(chosen.id==='designer'&&event.clipboardData.files.length){event.preventDefault();if(!sending&&!demo)void imageDraft.add(Array.from(event.clipboardData.files));}}}><textarea aria-label={`Message ${chosen.name}`} placeholder={chosen.id==='manager'?'Summarize, plan, or delegate…':`Message ${chosen.name}…`} value={drafts[chosen.id]||''} maxLength={4000} onChange={e=>setDrafts(v=>({...v,[chosen.id]:e.target.value}))} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(!e.repeat)e.currentTarget.form?.requestSubmit();}}}/>{chosen.id==='designer'&&<ImageDraft draft={imageDraft} disabled={sending||demo||unlock}/>} {chosen.id==='designer'&&!unlock&&!profile&&!wardrobe&&!creatingAgent&&!boardOpen&&<DesignerVoiceInput disabled={sending} onBusyChange={setVoiceBusy} remainingChars={Math.max(0,4000-(drafts.designer?.length||0)-(drafts.designer?1:0))} onInsert={insertVoice}/>}<div className="composer-bottom">{chosen.thread?<a href={`codex://threads/${chosen.thread}`}><span className="codex-symbol">✳</span>Codex<ArrowUpRight size={11}/></a>:<span><span className="codex-symbol">✳</span>Manager · Codex</span>}<button className="send-button" type="submit" disabled={!hydrated||sending||chosen.id==='designer'&&(voiceBusy||imageDraft.items.length>0&&!imageDraft.ready)||!drafts[chosen.id]?.trim()} aria-label="Send to Codex">{sending?<RefreshCw className="spin" size={16}/>:<Send size={17}/>}</button></div></form>
    </div>
-   {chosen.id==='proposal'&&pipelineTab==='tracker'&&<PipelineTracker data={demo?null:board.data?.pipeline??null} loading={board.loading} error={board.error} onRefresh={board.refresh} onVisibility={board.pipelineVisibility} onEdit={queuePipelineChange} edits={demo?[]:pipelineEdits} online={online} busyIds={board.busyIds} demo={demo}/>}
+   {chosen.id==='proposal'&&pipelineTab==='tracker'&&<PipelineTracker headerCollapsed={headerCollapsed} data={demo?null:board.data?.pipeline??null} loading={board.loading} error={board.error} onRefresh={board.refresh} onVisibility={board.pipelineVisibility} onEdit={queuePipelineChange} edits={demo?[]:pipelineEdits} online={online} busyIds={board.busyIds} demo={demo}/>}
   </section>}
   {panel&&<section className={`floating-panel utility-panel ${panel==='workflow'?`wide-panel ${profileStyles.workflowWindow}`:panel==='stats'?'review-panel':''}`} role="dialog" aria-label={panel}><header className="panel-header"><h2>{panel==='activity'?'Activity':panel==='workflow'?'Workflows':panel==='stats'?'Reviews & shortcuts':'Settings'}</h2><button className="hud-button" aria-label="Close panel" onClick={()=>setPanel(null)}><X size={18}/></button></header>
    {panel==='workflow'&&<Workflow states={states} events={eventList} messages={visibleMessages} online={online} demo={demo} paused={paused||unlock||!!profile||!!wardrobe||creatingAgent||boardOpen} onSelect={choose} onCreate={openCreator}/>}
