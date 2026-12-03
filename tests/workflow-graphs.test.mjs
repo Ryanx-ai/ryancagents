@@ -119,3 +119,16 @@ test('workflow project links point to the scoped GitHub repositories and Vercel 
   assert.ok(workflowCatalog[agent].stages.some(stage=>stage.connector===connector));
  }
 });
+
+
+test('Pipeline tracks source facts separately from proposal export and retains commercial review gates',()=>{
+ const graph=workflowGraphs.proposal,workflow=workflowCatalog.proposal;
+ for(const gate of ['pipeline-source','pipeline-negotiation','pipeline-quote','pipeline-invoice','pipeline-payment'])assert.equal(reaches(graph,'proposal-trigger','pipeline-handover',[gate]),false,`handover must pass ${gate}`);
+ assert.equal(workflow.stages.find(s=>s.id==='pipeline-quote').capability,'manual');
+ assert.equal(workflow.stages.find(s=>s.id==='pipeline-handover').capability,'manual');
+ assert.ok(reaches(graph,'proposal-trigger','pipeline-tracker',['pipeline-quote','pipeline-invoice','pipeline-payment']),'read-only source grid does not manufacture completed commercial steps');
+ assert.deepEqual(workflowOutgoing(graph,'pipeline-tracker'),[],'tracker does not dispatch downstream financial actions');
+ assert.equal(reaches(graph,'proposal-output','pipeline-payment'),false,'exporting a proposal is not invoice or payment evidence');
+ assert.match(workflow.limitations.join(' '),/quotation is not an invoice.*issued invoice is not proof of payment/i);
+ assert.match(workflow.stages.find(s=>s.id==='pipeline-payment').detail,/unknown balances blank/i);
+});

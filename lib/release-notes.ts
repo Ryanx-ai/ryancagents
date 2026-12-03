@@ -4,6 +4,7 @@ export const releaseNotes={
  date:'2026-12-03',
  dateLabel:'3 December 2026',
  items:[
+  {title:'Pipeline Ryan',text:'Your existing Proposal agent now covers the commercial pipeline as well. Open Chat or Pipeline tracker for a source-backed account grid: proposals, quotations, invoices and next actions, with unknown amounts and source check times made explicit. Chat history and Proposal Studio stay available.'},
   {title:'Glass controls that stay out of the way',text:'Collapse the sidebar beside the workspace name, or drag its bottom edge taller. Your layout stays saved, including while chatting. The clock shows time and timezone; hover, focus or tap it for options. Panels share the translucent glass finish.'},
   {title:'A clearer daily board',text:'A crisp clock supports Singapore or automatic device time. Use the left-side Calendar, Active deals and Tasks shortcuts. Add, edit or remove deals on this board; manual changes survive Manager snapshots. Dated Manager tasks keep your Done status and edits. Calendar scheduling remains in Singapore time.'},
   {title:'A cosier HQ',text:'A fullscreen office with four desks downstairs and two upstairs. Manager’s glass suite is on the left, with Jenn by the fireplace; Research stays beside Designer. Day and night have matching window light.'},

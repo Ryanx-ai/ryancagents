@@ -95,3 +95,9 @@ test('both publishing workflows cover GitHub revision and Vercel verification ru
  covers('designer','designer-publish-authority',['designer-github','designer-vercel','designer-output'],'scope');
  covers('jenn','jenn-release-approval',['jenn-approval','jenn-github','jenn-vercel','jenn-output','jenn-review'],'review');
 });
+
+
+test('Pipeline commercial evidence and human decisions cover source checks through handover',()=>{
+ covers('proposal','pipeline-commercial-evidence',['pipeline-source','pipeline-quote','pipeline-invoice','pipeline-payment','pipeline-tracker','pipeline-held'],'check');
+ covers('proposal','pipeline-human-decisions',['pipeline-negotiation','pipeline-quote','pipeline-invoice','pipeline-payment','pipeline-handover','pipeline-held'],'review');
+});

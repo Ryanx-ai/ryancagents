@@ -1,4 +1,5 @@
 import type {OpportunityView} from './board-opportunities.mjs';
+import type {PipelineView} from './pipeline.mjs';
 import type {BoardFollowupMeta,BoardFollowupSource} from './board-followups.mjs';
 import type {BoardUsageStatus} from './board-usage.mjs';
 export type BoardColor='yellow'|'peach'|'mint'|'blue'|'lavender';
@@ -9,7 +10,7 @@ export type BoardNoteDraft={id:string;date:string;title:string;body:string;color
 export type BoardPatch={title?:string;body?:string;color?:BoardColor;date?:string;done?:boolean};
 export type BoardUpdate={id:string;version:number;patch:BoardPatch};
 export type BoardCalendarState={status:'unconfigured'|'waiting'|'current'|'stale'|'error';observedAt:string|null;lastAttemptAt:string|null;day:string|null;rangeStart?:string|null;rangeEnd?:string|null;reason?:'unavailable'|'authentication'|'partial'};
-export type BoardResponse={opportunities?:OpportunityView;version:1;day:string;timeZone:'Asia/Singapore';notes:BoardNote[];calendar:BoardCalendarState;followups?:BoardFollowupSource;usage?:BoardUsageStatus};
+export type BoardResponse={opportunities?:OpportunityView;pipeline?:PipelineView;version:1;day:string;timeZone:'Asia/Singapore';notes:BoardNote[];calendar:BoardCalendarState;followups?:BoardFollowupSource;usage?:BoardUsageStatus};
 export type BoardScope={accountId:string;calendarId:string};
 export const BOARD_PATH:string;
 export const BOARD_COLORS:readonly BoardColor[];

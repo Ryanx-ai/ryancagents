@@ -1,0 +1,11 @@
+const dayFormat=new Intl.DateTimeFormat('en-SG',{timeZone:'Asia/Singapore',day:'numeric',month:'short',year:'numeric'});
+const timeFormat=new Intl.DateTimeFormat('en-SG',{timeZone:'Asia/Singapore',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const timestampFormat=new Intl.DateTimeFormat('en-SG',{timeZone:'Asia/Singapore',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+export function pipelineDate(value:string|null|undefined){if(!value)return 'Not recorded';const date=new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T00:00:00+08:00':value);return Number.isFinite(date.getTime())?dayFormat.format(date)+(/^\d{4}-\d{2}-\d{2}$/.test(value)?'':` · ${timeFormat.format(date)} SGT`):'Not recorded';}
+export function pipelineChecked(value:string|null|undefined){if(!value)return 'Not checked';const date=new Date(value);return Number.isFinite(date.getTime())?timestampFormat.format(date)+' SGT':'Not checked';}
+export function pipelineMoney(value:number|null|undefined,currency:string|null|undefined){
+ if(value===null||value===undefined||!Number.isFinite(value))return 'Unknown';
+ const number=new Intl.NumberFormat('en-SG',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+ return currency?`${currency} ${number}`:`${number} · currency unknown`;
+}
+export function pipelineStatus(value:string){return ({unknown:'Unknown',draft:'Draft',review:'In review',sent:'Sent',accepted:'Accepted',declined:'Declined',superseded:'Superseded',not_issued:'Not issued',issued:'Issued',part_paid:'Part paid',paid:'Paid',cancelled:'Cancelled'} as Record<string,string>)[value]||value;}

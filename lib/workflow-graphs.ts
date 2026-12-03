@@ -67,13 +67,22 @@ export const workflowGraphs:Record<AgentId,WorkflowGraph>={
   route('outreach-send','outreach-held','Rejected / uncertain','hold','right','top'),route('outreach-verify','outreach-output','Verified evidence','flow','bottom','right'),
   route('outreach-verify','outreach-held','Evidence unresolved','hold','left','right'),route('outreach-held','outreach-output','Actionable report only','context'),
  ]),
- proposal:graph('Save an editable draft first. Review can refine that same proposal; PDF export requires an explicit request and does not send anything.',{
-  'proposal-trigger':[0,0],'proposal-template':[260,0],'proposal-draft':[520,0],'proposal-save':[780,0],
-  'proposal-review':[780,230],'proposal-output':[1040,230],
+ proposal:graph('Review source-backed deal facts through negotiation, quotation signoff, invoice and payment verification, then programme handover. The tracker is read-only; Studio remains a separate proposal branch. No route automatically sends, invoices, pays or enrols.',{
+  'proposal-trigger':[0,220],'pipeline-source':[260,220],'pipeline-negotiation':[520,220],'pipeline-quote':[780,220],
+  'pipeline-invoice':[1040,220],'pipeline-payment':[1300,220],'pipeline-handover':[1560,220],
+  'pipeline-tracker':[1040,470],'pipeline-held':[520,470],
+  'proposal-template':[260,-100],'proposal-draft':[520,-100],'proposal-save':[780,-100],
+  'proposal-review':[1040,-100],'proposal-output':[1300,-100],
  },[
-  route('proposal-trigger','proposal-template'),route('proposal-template','proposal-draft'),route('proposal-draft','proposal-save','Revision checked'),
-  route('proposal-save','proposal-review','In review','review','bottom','top'),route('proposal-review','proposal-output','Export requested','review'),
-  route('proposal-review','proposal-template','Refine same draft','review','left','bottom'),
+  route('proposal-trigger','pipeline-source','Pipeline request'),
+  route('pipeline-source','pipeline-negotiation','Verified context'),route('pipeline-negotiation','pipeline-quote','Ryan reviews','review'),
+  route('pipeline-quote','pipeline-invoice','Invoice evidence','review'),route('pipeline-invoice','pipeline-payment','Payment evidence','review'),
+  route('pipeline-payment','pipeline-handover','Ryan decides','review'),
+  route('pipeline-source','pipeline-held','Missing evidence','hold','bottom','left'),route('pipeline-quote','pipeline-held','Unresolved terms','hold','bottom','top'),
+  route('pipeline-source','pipeline-tracker','Verified snapshot','projection','bottom','left'),
+  route('proposal-trigger','proposal-template','Proposal request','flow','top','left'),route('proposal-template','proposal-draft'),route('proposal-draft','proposal-save','Revision checked'),
+  route('proposal-save','proposal-review','In review','review'),route('proposal-review','proposal-output','Export requested','review'),
+  route('proposal-review','proposal-template','Refine same draft','review','top','top'),
  ]),
  designer:graph('Review and check the change, then publish through the authorized GitHub and Vercel projects. Verify the exact revision and live UI before Ryan’s review; failures return to checks and fixes.',{
   'designer-trigger':[0,0],'designer-inspect':[260,0],'designer-build':[520,0],'designer-check':[780,0],

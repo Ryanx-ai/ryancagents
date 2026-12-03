@@ -15,7 +15,7 @@ const services:Record<AgentId,IntegrationName[][]>={
  contacts:[['contacts'],['sheets'],['sheets']],
  manager:[['codex'],['codex'],['codex']],
  designer:[['codex'],['github'],['vercel']],
- proposal:[['codex'],['studio'],['studio']],
+ proposal:[['codex','studio'],['sheets'],['codex']],
  jenn:[['codex'],['github'],['vercel']],
  research:[['codex'],['codex'],['codex']],
 };

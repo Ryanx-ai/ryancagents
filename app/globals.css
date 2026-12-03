@@ -319,3 +319,7 @@
 @media(max-width:420px){.hud-top-left{left:10px;gap:5px}.hud-top-right{right:10px;gap:4px}.hud-top-right>button,.hud-top-right>.signal-badge{width:29px!important;min-width:29px!important;max-width:29px!important;height:36px;padding:0;justify-content:center}.hud-top-right>.signal-badge{gap:3px}.hud-top-right>.signal-badge svg{width:12px}.hud-top-right>button svg{width:16px}.sidebar-toggle{width:32px}}
 
 @media(max-width:800px){.game-shell .floating-panel.chat-panel{left:50px;right:10px;width:auto;min-width:0}.chat-panel .panel-header{gap:7px;padding-inline:10px}.chat-panel .panel-header h2{font-size:15px}}
+
+/* Pipeline uses the existing agent container and board refresh, with a wider read-only grid. */
+.pipeline-tabs{display:flex;gap:18px;padding:0 18px;border-bottom:1px solid var(--glass-edge);flex:none;min-height:42px}.pipeline-tabs button{font-size:12px;color:#aabbc2;padding:12px 2px 10px;border-bottom:2px solid transparent}.pipeline-tabs button[aria-selected=true]{color:#e9c88f;border-bottom-color:#e9c88f}.pipeline-tabs button:hover{color:#f1dcba}.game-shell .floating-panel.chat-panel.pipeline-chat-panel{width:min(1180px,calc(100vw - 48px));max-height:none}.pipeline-chat-panel>.panel-header{flex:none}
+@media(max-width:800px){.game-shell .floating-panel.chat-panel.pipeline-chat-panel{left:50px;right:10px;width:auto}.pipeline-tabs{gap:16px;padding-inline:12px}.pipeline-tabs button{font-size:11px}}

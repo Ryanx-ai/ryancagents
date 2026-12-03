@@ -8,6 +8,7 @@ import {IDS,LABELS,parseRecord,validateSnapshot} from '../lib/telemetry.mjs';
 import {completionKey,knownCompletion,completionRows,reviewWatermarks} from '../lib/completions.mjs';
 import {validatePlan} from '../scripts/manager.mjs';
 import {PromptRelay} from '../scripts/prompt-relay.mjs';
+import {agents} from '../lib/model.ts';
 const proposalChat='01a2171e-4186-74d2-a950-e074cd6f060b';
 const id='20261127-bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 const snapshot=at=>({version:1,observedAt:at,agents:IDS.map(agentId=>({id:agentId,status:'idle',activity:LABELS.idle,updatedAt:null})),events:[]});
@@ -60,5 +61,15 @@ test('fallback manager can delegate a Proposal Studio request with parent correl
  await relay.load();const posted=[];relay.request=async(method,body)=>{posted.push({method,body});return {ok:true};};
  await relay.dispatch({id,agentId:'manager',prompt:'Ask Proposal Ryan to draft the proposal.',createdAt:new Date().toISOString()});await relay.managerTask;
  assert.equal(posted.length,1);assert.equal(posted[0].method,'POST');assert.equal(posted[0].body.agentId,'proposal');assert.equal(posted[0].body.parentId,id);
- assert.match(relay.entries[id].reply,/→ Proposal Ryan:/);assert.equal(relay.entries[id].status,'replied');
+ assert.match(relay.entries[id].reply,/→ Pipeline Ryan:/);assert.equal(relay.entries[id].status,'replied');
+});
+
+
+test('Pipeline display expansion preserves the existing proposal identity, chat, seat key and Studio',()=>{
+ const agent=agents.find(a=>a.id==='proposal');
+ assert.equal(agent.name,'Pipeline Ryan');assert.equal(agent.thread,proposalChat);
+ assert.equal(agents.filter(a=>a.thread===proposalChat).length,1);
+ assert.ok(agent.integrations.includes('Proposal Studio'));
+ assert.deepEqual(agents.map(a=>a.id),['scheduler','outreach','contacts','manager','designer','proposal','jenn','research']);
+ assert.match(agent.profileDescription,/negotiations.*quotations.*invoice.*payment.*programme handover/i);
 });

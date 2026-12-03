@@ -28,8 +28,8 @@ const OutputCard=memo(function OutputCard({entry,name,pending,reviewReady,onDone
  </article>;
 });
 
-type Props={request?:(url:string,init?:RequestInit)=>Promise<Response>;agent:{id:AgentId;name:string};state:AgentState;states:AgentState[];messages:ChatMessage[];history:ChatOutput[];completions:ChatCompletion[];expired:Record<string,boolean>;pending:Record<string,boolean>;loading:boolean;error:string;reviewReady:boolean;online:boolean;focusId?:string|null;bulkState?:BulkReviewState;onDone:(id:AgentId,at:string)=>void;onArchiveDone:(id:AgentId,ids:string[])=>void;onRetry:()=>unknown};
-export default memo(function ChatHistory({agent,state,states,messages,history,completions,expired,pending,loading,error,reviewReady,online,focusId,bulkState,onDone,onArchiveDone,onRetry,request}:Props){
+type Props={request?:(url:string,init?:RequestInit)=>Promise<Response>;agent:{id:AgentId;name:string};state:AgentState;states:AgentState[];messages:ChatMessage[];history:ChatOutput[];completions:ChatCompletion[];expired:Record<string,boolean>;pending:Record<string,boolean>;loading:boolean;error:string;reviewReady:boolean;online:boolean;visible?:boolean;focusId?:string|null;bulkState?:BulkReviewState;onDone:(id:AgentId,at:string)=>void;onArchiveDone:(id:AgentId,ids:string[])=>void;onRetry:()=>unknown};
+export default memo(function ChatHistory({agent,state,states,messages,history,completions,expired,pending,loading,error,reviewReady,online,visible=true,focusId,bulkState,onDone,onArchiveDone,onRetry,request}:Props){
  const views=useMemo(()=>chatHistoryViews(agent.id,messages,history,completions,states,expired),[agent.id,messages,history,completions,states,expired]);
  const [view,setView]=useState<'recent'|'archive'>('recent');
  const [archiveCount,setArchiveCount]=useState<number>(ARCHIVE_RENDER_BATCH);
@@ -44,6 +44,7 @@ export default memo(function ChatHistory({agent,state,states,messages,history,co
  const [revealTarget,setRevealTarget]=useState<string|null>(null);
  const scroller=useRef<HTMLDivElement>(null),pinned=useRef(true),initialized=useRef(false),lastEntry=useRef(''),focusApplied=useRef<string|null>(null);
  const scrollAnchor=useRef<{id:string;top:number}|null>(null),historyId=useId();
+ const wasHidden=useRef(false),readerPosition=useRef<{top:number;id?:string;offset?:number}|null>(null);
  useEffect(()=>{
   const read=()=>{try{const result=readPromptVisibility(window.localStorage);if(result.prompts)setPreferences(result.prompts);setPreferenceError(result.error||'');}catch{setPreferenceError('Prompt preferences are unavailable in this browser.');}};
   read();const sync=(event:StorageEvent)=>{if(event.key===PROMPT_VISIBILITY_KEY||event.key===null)read();};window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync);
@@ -53,9 +54,21 @@ export default memo(function ChatHistory({agent,state,states,messages,history,co
   try{const result=savePromptVisibility(window.localStorage,id,mode);if(result.prompts)setPreferences(result.prompts);setPreferenceError(result.error||'');}catch{setPreferenceError('This view changed for this visit. Prompt preferences could not be saved.');}
  }
  function jump(id?:string){
-  const container=scroller.current;if(!container)return;
+  const container=scroller.current;if(!visible||!container)return;
   if(id){const element=[...container.querySelectorAll<HTMLElement>('[data-completion]')].find(item=>item.dataset.completion===id);if(element){element.scrollIntoView({block:'center'});element.focus({preventScroll:true});}return;}
   container.scrollTop=container.scrollHeight;pinned.current=true;setAway(false);setNewOutput(false);
+ }
+ function rememberPosition(){
+  const container=scroller.current;if(!visible||!container||!container.clientHeight)return;
+  const position:{top:number;id?:string;offset?:number}={top:container.scrollTop};
+  if(!pinned.current){
+   const top=container.getBoundingClientRect().top;
+   for(const node of container.querySelectorAll<HTMLElement>('[data-chat-entry]')){
+    const rect=node.getBoundingClientRect();
+    if(rect.bottom>top){position.id=node.dataset.chatEntry;position.offset=rect.top-top;break;}
+   }
+  }
+  readerPosition.current=position;
  }
  function changeView(next:'recent'|'archive'){scrollAnchor.current=null;if(next==='recent')setArchiveStart(null);initialized.current=false;lastEntry.current='';pinned.current=true;setAway(false);setNewOutput(false);setView(next);}
  function reveal(id:string){const destination=views.archive.some(entry=>entry.completionId===id)?'archive':'recent';if(destination==='archive')setArchiveCount(current=>archiveRenderWindow(views.archive,current,id).count);if(destination!==view)changeView(destination);setRevealTarget(id);if(destination===view)jump(id);}
@@ -66,6 +79,19 @@ export default memo(function ChatHistory({agent,state,states,messages,history,co
   pinned.current=false;setArchiveCount(archiveWindow.count+ARCHIVE_RENDER_BATCH);
  }
  useLayoutEffect(()=>{
+  // Hidden panels have zero geometry. Keep the last visible reading position
+  // and process new replies only after the chat tab becomes visible again.
+  if(!visible){wasHidden.current=true;return;}
+  if(wasHidden.current){
+   wasHidden.current=false;
+   if(pinned.current)jump();
+   else if(scroller.current&&readerPosition.current){
+    const container=scroller.current,position=readerPosition.current;
+    const node=position.id?[...container.querySelectorAll<HTMLElement>('[data-chat-entry]')].find(item=>item.dataset.chatEntry===position.id):null;
+    if(node&&position.offset!==undefined)container.scrollTop+=node.getBoundingClientRect().top-container.getBoundingClientRect().top-position.offset;
+    else container.scrollTop=position.top;
+   }
+  }
   const anchor=scrollAnchor.current;
   if(anchor&&scroller.current){
    const node=[...scroller.current.querySelectorAll<HTMLElement>('[data-chat-entry]')].find(item=>item.dataset.chatEntry===anchor.id);
@@ -76,15 +102,16 @@ export default memo(function ChatHistory({agent,state,states,messages,history,co
   if(!initialized.current&&!loading){initialized.current=true;if(pinned.current)jump();}
   else if(last&&last!==lastEntry.current){if(pinned.current)jump();else if(lastEntry.current)setNewOutput(true);}
   lastEntry.current=last;
- },[entries,loading]);
- useLayoutEffect(()=>{if(view==='archive'){const first=entries[0]?.id||null;if(first!==archiveStart)setArchiveStart(first);}},[view,entries,archiveStart]);
- useLayoutEffect(()=>{if(focusId&&focusApplied.current!==focusId&&views.all.some(entry=>entry.completionId===focusId)){reveal(focusId);focusApplied.current=focusId;}},[focusId,views]);
- useLayoutEffect(()=>{if(revealTarget&&entries.some(entry=>entry.completionId===revealTarget)){jump(revealTarget);setRevealTarget(null);}},[revealTarget,entries]);
+  rememberPosition();
+ },[entries,loading,visible]);
+ useLayoutEffect(()=>{if(visible&&view==='archive'){const first=entries[0]?.id||null;if(first!==archiveStart)setArchiveStart(first);}},[view,entries,archiveStart,visible]);
+ useLayoutEffect(()=>{if(visible&&focusId&&focusApplied.current!==focusId&&views.all.some(entry=>entry.completionId===focusId)){reveal(focusId);focusApplied.current=focusId;}},[focusId,views,visible]);
+ useLayoutEffect(()=>{if(visible&&revealTarget&&entries.some(entry=>entry.completionId===revealTarget)){jump(revealTarget);setRevealTarget(null);}},[revealTarget,entries,visible]);
  const attention=online&&(state.status==='waiting'||state.status==='error');
  return <div className={styles.timeline}>
   <div className={styles.toolbar}><nav className={styles.views} aria-label="Chat history range"><button type="button" aria-pressed={view==='recent'} onClick={()=>changeView('recent')}>Recent<span>{views.recent.length}</span></button><button type="button" aria-pressed={view==='archive'} onClick={()=>changeView('archive')}>Archive<span>{views.archive.length}</span></button></nav>{reviewReady&&unfinished.length>0&&<button type="button" onClick={()=>reveal(unfinished.at(-1)!.id)}><span className={styles.count}>{unfinished.length}</span>unfinished<ChevronDown size={13} aria-hidden="true"/></button>}</div>
   {view==='archive'&&<div className={styles.bulkBar} aria-label={`${agent.name} archive review`}><div className={styles.bulkRow}><span><strong>{agent.name}</strong><small>Archive only</small></span><button type="button" disabled={loading||!reviewReady||archiveBusy||!archiveTargets.length} onClick={()=>onArchiveDone(agent.id,[...archiveTargets])} aria-label={`Mark all ${archiveTargets.length} archived outputs done for ${agent.name}`}>{archiveBusy?<RefreshCw size={14} className="spin" aria-hidden="true"/>:<Check size={14} aria-hidden="true"/>}{archiveBusy?'Saving…':`Mark all done (${archiveTargets.length})`}</button></div><p>Recent stays unchanged. Reviewed archives over 30 days old can expire.</p>{bulkState?.message&&<div className={`${styles.bulkFeedback} ${bulkState.error?styles.bulkError:''}`} role="status">{bulkState.message}</div>}</div>}
-  <div ref={scroller} id={historyId} className={`chat-history ${styles.scroll}`} aria-label={`${agent.name} conversation history`} aria-busy={loading} onScroll={event=>{const element=event.currentTarget;const isPinned=element.scrollHeight-element.scrollTop-element.clientHeight<70;pinned.current=isPinned;setAway(!isPinned);if(isPinned)setNewOutput(false);}}>
+  <div ref={scroller} id={historyId} className={`chat-history ${styles.scroll}`} aria-label={`${agent.name} conversation history`} aria-busy={loading} onScroll={event=>{if(!visible)return;const element=event.currentTarget;const isPinned=element.scrollHeight-element.scrollTop-element.clientHeight<70;pinned.current=isPinned;setAway(!isPinned);if(isPinned)setNewOutput(false);rememberPosition();}}>
    {error&&<div className={styles.notice} role="status"><span>{error} {entries.length?'Previously loaded history remains below.':''}</span><button type="button" onClick={()=>void onRetry()}><RefreshCw size={14} aria-hidden="true"/>Retry</button></div>}
    {preferenceError&&<p className={styles.preferenceError} role="status">{preferenceError}</p>}
    <p className={styles.scope}>{loading?'Loading saved history…':view==='recent'?'Latest 20 entries across the office.':'Older entries. Unfinished tasks stay until you mark them done; reviewed archives expire after 30 days.'}</p>

@@ -1,0 +1,18 @@
+export type PipelineSource={kind:'sheet'|'file'|'email'|'user_report';label:string;ref:string;url:string|null;checkedAt:string};
+export type PipelineQuote={status:'unknown'|'draft'|'review'|'sent'|'accepted'|'declined'|'superseded';reference:string|null;sentAt:string|null;followUpAt:string|null;tcv:number|null;customerPayable:number|null;currency:string|null};
+export type PipelineInvoice={status:'unknown'|'not_issued'|'draft'|'issued'|'part_paid'|'paid'|'cancelled';reference:string|null;dueAt:string|null;outstanding:number|null;currency:string|null};
+export type PipelineRecord={id:string;company:string;contact:string|null;email:string|null;stage:string;quote:PipelineQuote;invoice:PipelineInvoice;nextAction:{text:string;owner:string|null;dueAt:string|null};details:string;sourceCheckedAt:string;sources:PipelineSource[]};
+export type PipelineSnapshot={schemaVersion:1;generatedAt:string;sourceCheckedAt:string;sourceStatus:'current'|'partial';limitations:string[];records:PipelineRecord[]};
+export type PipelineView=PipelineSnapshot&{revision:string;publishedAt:string;lastAttemptAt:string;lastError:string|null;status:'current'|'partial'|'error'};
+export type PipelineFailure={attemptedAt:string;error:string};
+export const PIPELINE_BYTES:number;
+export const PIPELINE_RECORDS:number;
+export const PIPELINE_QUOTE_STATUSES:readonly PipelineQuote['status'][];
+export const PIPELINE_INVOICE_STATUSES:readonly PipelineInvoice['status'][];
+export function validatePipelineSnapshot(value:unknown,now?:number):PipelineSnapshot;
+export function validatePipelineFailure(value:unknown,now?:number):PipelineFailure;
+export function pipelineFingerprint(snapshot:PipelineSnapshot):string;
+export function checkedPipeline(value:unknown):any;
+export function pipelineView(value:any):PipelineView;
+export function ingestPipeline(state:any,input:PipelineSnapshot,now?:number):{changed?:boolean;value:{ok:true;changed:boolean;revision:string;records:number;sourceStatus:'current'|'partial'}};
+export function reportPipelineFailure(state:any,input:PipelineFailure,now?:number):{changed?:boolean;value:{ok:true;changed:boolean;revision:string;retainedRecords:number}};
